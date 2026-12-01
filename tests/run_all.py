@@ -960,6 +960,78 @@ def two_gpt_sovits_installs_cant_run_at_once_and_a_locked_file_gets_a_retry():
     assert not setup_sovits.run([sys.executable, "-c", "raise SystemExit(1)"], None, retries=1, wait=0)
 
 
+def _doctor_bot(**cfg_over):
+    import types
+    sp, _ = _speakers_dir()
+    cfg = Config(token="SECRET-DISCORD-TOKEN", anthropic_key="SECRET-ANTHROPIC-KEY", brain="anthropic",
+                 owner_id=1, allowed={2}, kokoro_url="http://127.0.0.1:8880/v1",
+                 sovits_url="http://127.0.0.1:9880", amika_url="", speakers_dir=sp, **cfg_over)
+    m = Memory(":memory:")
+    m.person(1, "Shadow")
+    m.set(1, voice="sovits", voice_id="Ireil", voice_notes=2)
+    m.person(2, "Sam")
+    return types.SimpleNamespace(
+        cfg=cfg, voices=Voices(cfg, {"kokoro": "af_bella"}, {}), user=None, latency=0.05, commit="abc1234",
+        heart=types.SimpleNamespace(memory=m, wardrobe=Wardrobe(ROOT / "dress")), home=None,
+        phone=types.SimpleNamespace(call=None), is_ready=lambda: True)
+
+
+@check
+def doctor_probes_what_is_really_up_and_never_shows_a_secret():
+    import httpx
+    from kitten import doctor
+    bot = _doctor_bot()
+
+    def handler(req):
+        if req.url.port == 9880:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(200, json={"data": []})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await doctor.snapshot(bot, http)
+
+    d = asyncio.run(go())
+    svc = {x["name"]: x for x in d["services"]}
+    assert svc["Kokoro"]["up"] and svc["Kokoro"]["link"] == "http://127.0.0.1:8880/docs"
+    assert svc["GPT-SoVITS"]["up"] is False and svc["GPT-SoVITS"]["note"] == "ConnectError"
+    assert "Amika server" not in svc, "only what .env turns on"
+    shadow = next(p for p in d["people"] if p["name"] == "Shadow")
+    assert shadow["owner"] and shadow["voice"] == "sovits" and shadow["voice_id"] == "Ireil"
+    assert shadow["voice_notes"] == "always"
+    assert d["voices"]["speakers"] == ["Ireil", "Sakura", "YJ"]
+    text = json.dumps(d)
+    assert "SECRET" not in text, "a token or key reached the doctor page"
+    assert ["discord token", "set"] in d["settings"]
+
+
+@check
+def doctor_page_is_served_only_on_this_computer():
+    import socket
+    import httpx
+    from kitten import doctor
+    bot = _doctor_bot(ear_url="")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    async def go():
+        runner = await doctor.start(bot, port)
+        try:
+            assert all(site.name.startswith("http://127.0.0.1:") for site in runner.sites)
+            async with httpx.AsyncClient() as http:
+                page = await http.get(f"http://127.0.0.1:{port}/")
+                status = await http.get(f"http://127.0.0.1:{port}/api/status")
+            return page, status
+        finally:
+            await runner.cleanup()
+
+    page, status = asyncio.run(go())
+    assert page.status_code == 200 and "/api/status" in page.text
+    assert status.json()["susu"]["commit"] == "abc1234"
+    assert asyncio.run(doctor.start(bot, 0)) is None, "DOCTOR_PORT=0 turns it off"
+
+
 def main() -> int:
     bad = 0
     for fn in CHECKS:

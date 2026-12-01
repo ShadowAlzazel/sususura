@@ -36,12 +36,16 @@ class Kitten(discord.Client):
         self._strangers: dict[int, float] = {}
         self._was_playing: dict[int, str] = {}
         from .commands import build_tree
+        from .doctor import commit
         self.tree = build_tree(self)
+        self.commit = commit()
 
     async def setup_hook(self) -> None:
         await self.tree.sync()
         from .nudges import nudge_loop
         self.loop.create_task(nudge_loop(self), name="nudges")
+        from .doctor import start as start_doctor
+        self.doctor = await start_doctor(self, self.cfg.doctor_port)
 
     async def on_ready(self) -> None:
         dress = self.heart.wardrobe.latest
