@@ -857,6 +857,25 @@ def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     assert {"SOVITS_URL", "SOVITS_ENGINE_DIR"} <= keys
 
 
+@check
+def two_gpt_sovits_installs_cant_run_at_once_and_a_locked_file_gets_a_retry():
+    import os
+    import tempfile
+    from kitten import setup_sovits
+    tmp = Path(tempfile.mkdtemp(prefix="kitten-lock-"))
+    lock = tmp / ".engine.setup.lock"
+    assert setup_sovits.take_lock(lock)
+    assert not setup_sovits.take_lock(lock), "a second install got in (WinError 32 on the PC)"
+    old = setup_sovits.time.time() - setup_sovits.STALE_LOCK_S - 60
+    os.utime(lock, (old, old))
+    assert setup_sovits.take_lock(lock), "a crashed run's lock should expire"
+    flag = tmp / "tried-once"
+    flaky = [sys.executable, "-c",
+             f"import pathlib,sys; p=pathlib.Path(r'{flag}'); sys.exit(0 if p.exists() else p.touch() or 1)"]
+    assert setup_sovits.run(flaky, None, retries=1, wait=0)
+    assert not setup_sovits.run([sys.executable, "-c", "raise SystemExit(1)"], None, retries=1, wait=0)
+
+
 def main() -> int:
     bad = 0
     for fn in CHECKS:

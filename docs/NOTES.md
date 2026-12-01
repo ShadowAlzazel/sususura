@@ -138,5 +138,9 @@
 
 - Pinned to the GPT-SoVITS commit OpenAmika tested (`b4570b8`), so an upstream change can't
   break her voice on a fresh install. Torch 2.9.1 + cu128 matches the PC's GPU setup.
+- The first PC run hit WinError 32: two installs ran into one venv at once (or antivirus held a
+  fresh scipy file). A lock file next to the engine folder lets one install run at a time, and
+  pip steps retry once after 10 s. Caught by
+  `two_gpt_sovits_installs_cant_run_at_once_and_a_locked_file_gets_a_retry`.
 - Every step is safe to repeat. `gpt_sovits_installs_pinned_and_starts_from_its_own_folder`
   checks the pin and that nothing in it names Amika or MekaHime.
