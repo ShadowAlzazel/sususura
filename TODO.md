@@ -12,6 +12,9 @@ Reasons and findings live in `docs/NOTES.md`.
       licenses forbid it); check the terms of any tool that made the synthetic data.
       Training audio goes in `.voices/<voice_name>/*.wav` (gitignored, one speaker per folder).
       No ElevenLabs output: their use policy bans training on it, private use included.
+      Base and trained GPT-SoVITS weights live in `.weights/` (gitignored), not in OpenAmika.
+- [ ] **Ship without Amika.** Run GPT-SoVITS (MIT) from `.weights/` directly, so a shipped
+      Susu doesn't depend on the OpenAmika server or MekaHime's license.
 
 ## Calls
 
