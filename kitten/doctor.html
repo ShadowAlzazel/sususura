@@ -10,13 +10,18 @@
     --shine: rgba(255, 255, 255, .55); --up: #34c77b; --down: #ff5f7e; --off: #b9b0c9; --chip: rgba(255, 255, 255, .55);
     --bg1: #ffd6e8; --bg2: #d9d4ff; --bg3: #c8f1ff;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --ink: #f6f0ff; --soft: #bfb3d6; --glass: rgba(40, 30, 60, .45); --edge: rgba(255, 255, 255, .16);
-      --shine: rgba(255, 255, 255, .08); --chip: rgba(255, 255, 255, .1); --off: #6f6585;
-      --bg1: #3a1f4d; --bg2: #1d2350; --bg3: #123b4a;
-    }
+  :root[data-theme="dark"] {
+    --ink: #f6f0ff; --soft: #bfb3d6; --glass: rgba(40, 30, 60, .45); --edge: rgba(255, 255, 255, .16);
+    --shine: rgba(255, 255, 255, .08); --chip: rgba(255, 255, 255, .1); --off: #6f6585;
+    --bg1: #3a1f4d; --bg2: #1d2350; --bg3: #123b4a;
   }
+  .theme {
+    position: fixed; top: 16px; right: 16px; z-index: 5; width: 44px; height: 44px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 20px; cursor: pointer; color: var(--ink);
+    transition: transform .15s ease;
+  }
+  .theme:hover { transform: scale(1.08); }
+  .theme:focus-visible { outline: 2px solid var(--soft); outline-offset: 3px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; color: var(--ink);
@@ -76,9 +81,26 @@
 </style>
 </head>
 <body>
+<button class="glass theme" id="theme" type="button" aria-label="Switch light or dark">🌙</button>
 <main id="app"><div class="glass profile"><div class="avatar">🐾</div><h1>Susu</h1><div class="sub">waking the doctor…</div></div></main>
 <script>
-const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+// light/dark: follows the system until you tap the button, then remembers your pick
+const themeBtn = document.getElementById("theme");
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === "dark" ? "☀️" : "🌙";
+  themeBtn.setAttribute("aria-label", t === "dark" ? "Switch to light" : "Switch to dark");
+}
+let saved = null;
+try { saved = localStorage.getItem("susu-theme"); } catch (e) {}
+setTheme(saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+themeBtn.onclick = () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(t);
+  try { localStorage.setItem("susu-theme", t); } catch (e) {}
+};
+
+const $ =(tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const dot = state => $("span", "dot " + state);
 const chip = (label, value) => { const c = $("span", "chip"); if (value === undefined) { c.textContent = label; return c; }
   c.append(label + " "); c.append($("b", null, String(value))); return c; };
