@@ -22,6 +22,8 @@ TORCH_INDEX = {"cu128": "https://download.pytorch.org/whl/cu128",
 # lj1995/GPT-SoVITS (MIT): what v2ProPlus inference loads
 PRETRAINED = ["chinese-hubert-base/*", "chinese-roberta-wwm-ext-large/*", "gsv-v2final-pretrained/*",
               "v2Pro/*", "sv/*", "s1v3.ckpt"]
+# not in upstream requirements.txt, but api_v2 needs them: resampy resamples reference clips
+EXTRA_PACKAGES = ["huggingface_hub", "resampy==0.4.3"]
 DEFAULT_URL = "http://127.0.0.1:9880"
 
 FETCH_MODELS = """
@@ -92,7 +94,7 @@ def steps(engine: Path, device: str, python: list[str]) -> list[tuple[str, list[
         ("upgrade pip", [*pip, "--upgrade", "pip"], engine),
         (f"torch ({device})", [*pip, *TORCH, "--index-url", TORCH_INDEX[device]], engine),
         ("extra requirements", [*pip, "-r", "extra-req.txt", "--no-deps"], engine),
-        ("requirements", [*pip, "-r", "requirements.txt", "huggingface_hub"], engine),
+        ("requirements", [*pip, "-r", "requirements.txt", *EXTRA_PACKAGES], engine),
         ("pretrained models", [py, "-c", FETCH_MODELS, str(engine), *PRETRAINED], engine),
     ]
     return out
