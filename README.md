@@ -38,7 +38,7 @@ Built from pieces of my other projects:
 
 ## Setup
 
-On the owner's Windows PC, follow [`SETUP.md`](SETUP.md) instead. The roadmap is [`TODO.md`](TODO.md).
+On Windows with the GPT-SoVITS voices, follow [docs/RUNNING.md](docs/RUNNING.md) step by step.
 
 1. **Discord app.** Create one at <https://discord.com/developers/applications>. Under Bot, copy
    the token. Turn on *Presence* and *Server Members* intents only if you want `PRESENCE=true`.
