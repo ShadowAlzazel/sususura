@@ -111,6 +111,11 @@
 
 ## start.py
 
+- `--check` makes every voice engine speak `render.VOICE_CHECK_LINE` for real (ElevenLabs
+  skipped: it costs credits), and Start_Susu runs it before her. The sovits path passed every
+  mocked check but failed twice on the PC (torchcodec, resampy) and the owner found it by DMing
+  her. Caught by `check_makes_every_voice_really_speak_and_names_the_one_that_cant`.
+
 - `Start_Susu.bat` runs `python -m kitten.start`: Docker, the whisper model, the GPT-SoVITS
   voice server, then her. Each step is skipped when it's already up, so a second run is safe.
 - Local paths live in `.env` (already gitignored and per machine) rather than a new file. The

@@ -254,6 +254,23 @@ class Voices:
         typed = typed.strip().lower()
         return [n for n in names if typed in n.lower()][:limit]
 
+    async def smoke(self, line: str, timeout: float = 180.0) -> list[tuple[str, bool, str]]:
+        """--check: each engine really speaks one line. Mocked tests can't see a broken server."""
+        rows = []
+        for name, voice in self.backends.items():
+            if name == "elevenlabs":
+                rows.append((f"voice {name}", True, "not tried (every line costs credits)"))
+                continue
+            vid = self.defaults.get(name) or next(iter(self.suggest(name)), "")
+            try:
+                pcm, sr = await asyncio.wait_for(voice.speak(line, vid), timeout)
+                ok = pcm.size > 0
+                note = f"{vid or 'default'}: {pcm.size / sr:.1f}s of audio" if ok else f"{vid}: no audio"
+            except Exception as err:
+                ok, note = False, f"{vid or 'default'}: {type(err).__name__}: {err}"[:240]
+            rows.append((f"voice {name}", ok, note))
+        return rows
+
     async def close(self) -> None:
         for v in self.backends.values():
             try:

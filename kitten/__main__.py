@@ -64,6 +64,16 @@ def main() -> int:
     for name, ok, note in rows:
         print(f"  {'ok ' if ok else '-- '} {name:<14} {note}")
     if "--check" in sys.argv:
+        from . import render
+
+        async def speak_once():
+            try:
+                return await voices.smoke(render.VOICE_CHECK_LINE)
+            finally:
+                await voices.close()
+
+        for name, ok, note in asyncio.run(speak_once()):
+            print(f"  {'ok ' if ok else '-- '} {name:<14} {note}")
         return 0 if not cfg.problems() else 1
     if cfg.problems():
         print("\nfix the config above (see .env.example), then run again")
