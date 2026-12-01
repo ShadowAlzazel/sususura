@@ -13,9 +13,6 @@ Reasons and findings live in `docs/NOTES.md`.
       StyleTTS2 terms: tell listeners the voice is synthetic; no ban on training with it.
 - [ ] **YJ needs more audio.** Only 38 s (2 usable clips), so it wobbles. More clean minutes
       of the same voice, then fine-tune like Ireil.
-- [ ] **Ship without Amika: test it.** `/voice sovits` now reads `.weights/speakers` and talks to
-      upstream GPT-SoVITS (`python -m kitten.setup_sovits`). Install on the PC, then hear Ireil,
-      YJ and the base weights through it. Then OpenAmika is only needed for Amika and Sakura.
 
 ## Calls
 
@@ -34,9 +31,6 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Voices
 
-- [ ] **Sakura voice.** License accepted 2026-12-01 (personal use, visible credit
-      "Sakura (c) MekaHime Inc.", no training, never shipped). Download into OpenAmika, link
-      into `.weights/speakers/` like Amika, and test `/voice backend:amika voice_id:MekaHime_Sakura`.
 - [ ] Pick favourite cute voices (Kokoro mixes like `af_bella+jf_alpha`, Amika, Sakura, Ireil) and make
       them her default in a new dress version (`susu.v2`). Leave v1 as it is.
 - [ ] More GPT-SoVITS speaker folders (Japanese / Korean references give English with that
