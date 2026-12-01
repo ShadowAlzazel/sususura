@@ -41,7 +41,8 @@ class Heart:
         dress = self.dress_for(person)
         game = self.games.get(place)
         on_mind = [] if server else [(r["kind"], r["text"]) for r in self.memory.on_mind(person.user_id)]
-        sys = render.system(dress, person, self.memory.notes(person.user_id),
+        recalled = self.memory.recall(person.user_id)
+        sys = render.system(dress, person, [t for _, t in recalled],
                             place="server" if server else "dm", medium=medium, activity=activity,
                             scene=game.scene(dress) if game else None, on_mind=on_mind)
         said = render.heard(person.name, text, server=server)
@@ -49,20 +50,24 @@ class Heart:
                     *render.history(self.memory.recent(place)),
                     {"role": "user", "content": said}]
         self.memory.say(place, person.user_id, "user", said, medium)
-        whole = ""
+        whole, meta, t0 = "", {}, time.monotonic()
         try:
-            async for piece in self.brain.stream(messages, max_tokens=120 if medium in render.SPOKEN else 300):
+            async for piece in self.brain.stream(messages, max_tokens=120 if medium in render.SPOKEN else 300,
+                                                 meta=meta):
                 whole += piece
                 yield piece
         finally:
             if whole.strip():
-                self.memory.say(place, person.user_id, "assistant", whole.strip(), medium)
+                self.memory.say(place, person.user_id, "assistant", whole.strip(), medium,
+                                latency_ms=round((time.monotonic() - t0) * 1000, 1),
+                                recalled=[i for i, _ in recalled], **meta)
             self._count(person)
 
     async def say_once(self, person: Person, place: int, text: str, **kw) -> str:
         return "".join([p async for p in self.reply(person, place, text, **kw)]).strip()
 
-    async def opener(self, person: Person, activity: str | None = None, minutes: int = 0) -> str:
+    async def opener(self, person: Person, activity: str | None = None, minutes: int = 0,
+                     meta: dict | None = None) -> str:
         """A message she sends first."""
         dress = self.dress_for(person)
         idea = random.choice(dress.nudge_ideas or ("you wanted to say hi",))
@@ -70,7 +75,7 @@ class Heart:
         if saved:
             idea = render.share_idea(saved["kind"], saved["text"])
         msgs = render.nudge(dress, person, self.memory.notes(person.user_id), idea, activity, minutes)
-        text = await self.brain.complete(msgs, max_tokens=260 if saved else 120)
+        text = await self.brain.complete(msgs, max_tokens=260 if saved else 120, meta=meta)
         if saved and text:
             self.memory.shared(saved["id"])
         return text
@@ -80,9 +85,10 @@ class Heart:
         before = [r["text"] for r in self.memory.on_mind(person.user_id, limit=5)]
         msgs = render.muse(self.dress_for(person), person, self.memory.notes(person.user_id),
                            kind, before, activity)
-        text = render.parse_muse(await self.brain.complete(msgs, max_tokens=220))
+        meta: dict = {}
+        text = render.parse_muse(await self.brain.complete(msgs, max_tokens=220, meta=meta))
         if text:
-            self.memory.jot(person.user_id, kind, text)
+            self.memory.jot(person.user_id, kind, text, **meta)
             logger.info("%s about %s: %s", kind, person.name, text.replace("\n", " / ")[:160])
         return text
 

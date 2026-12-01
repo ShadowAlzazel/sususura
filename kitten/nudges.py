@@ -32,7 +32,8 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes
         return False
     try:
         user = bot.get_user(user_id) or await bot.fetch_user(user_id)
-        text = await heart.opener(person, activity, minutes)
+        meta: dict = {}
+        text = await heart.opener(person, activity, minutes, meta=meta)
         if not text:
             return False
         dm = await user.create_dm()
@@ -46,7 +47,8 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes
         if not (as_note and await bot.send_note(dm, person, text)):
             as_note = False
             await bot.send_texts(dm, text, view=view)
-        heart.memory.say(dm.id, user_id, "assistant", text, render.NOTE if as_note else render.TEXT)
+        heart.memory.say(dm.id, user_id, "assistant", text, render.NOTE if as_note else render.TEXT,
+                         kind="nudge", activity=activity, **meta)
         heart.memory.nudged(user_id)
         logger.info("nudged %s%s", person.name, f" about {activity} ({minutes} min in)" if activity else "")
         return True

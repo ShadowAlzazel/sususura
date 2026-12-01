@@ -119,11 +119,14 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
             ["answer after silence", f"{cfg.endpoint_ms} ms"],
             ["hang up after", f"{cfg.hangup_after_s} s alone"],
             ["nudges", f"max {cfg.nudge_max_per_day}/day, {cfg.nudge_min_gap_h:g} h apart"],
+            ["journal (jsonl)", f"{heart.memory.jsonl.lines_today(now)} lines today"
+             if cfg.journal_dir else "off"],
             ["idle thinking", f"max {cfg.muse_per_day}/day, {cfg.muse_every_min:g} min apart"
              if cfg.muse_per_day else "off"],
         ],
         "paths": [["speakers", str(Path(cfg.speakers_dir).resolve())],
                   ["database", str(Path(cfg.db_path).resolve())],
+                  ["journal", str(Path(cfg.journal_dir).resolve()) if cfg.journal_dir else "off"],
                   ["logs", str(Path(os.environ.get("LOG_DIR") or "logs").resolve())]],
     }
 

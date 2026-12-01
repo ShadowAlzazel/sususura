@@ -178,11 +178,20 @@ def claude_is_never_sent_a_temperature_haiku_rejects_it():
             for piece in ("hi <thi", "nk>hmm</think>", " :3"):
                 yield piece
 
+        async def get_final_message(self):
+            import types
+            return types.SimpleNamespace(stop_reason="end_turn", usage=types.SimpleNamespace(
+                input_tokens=160, output_tokens=7, cache_read_input_tokens=0, cache_creation_input_tokens=2003))
+
     cfg = Config(brain="anthropic", anthropic_key="k")
     b = make_brain(cfg)
     b.client.messages.stream = lambda **kw: FakeStream(kw)
-    out = asyncio.run(b.complete([{"role": "user", "content": "hey"}], temperature=1.0, max_tokens=12))
+    meta = {}
+    out = asyncio.run(b.complete([{"role": "user", "content": "hey"}], temperature=1.0, max_tokens=12, meta=meta))
     assert out == "hi  :3", repr(out)
+    assert meta["usage"] == {"prompt_tokens": 2163, "completion_tokens": 7, "cache_read_tokens": 0,
+                             "cache_write_tokens": 2003} and meta["finish"] == "stop", meta
+    assert meta["brain_notes"] == ["this model takes no temperature; it was not sent"]
     assert "temperature" not in FakeStream.kw and FakeStream.kw["max_tokens"] == 12
     assert FakeStream.kw["model"] == "claude-haiku-5-5"
 
@@ -221,6 +230,69 @@ def forget_removes_every_trace_of_a_person():
     m.forget(5)
     for t in ("people", "turns", "notes", "nudge_log", "journal"):
         assert m.db.execute(f"SELECT count(*) FROM {t} WHERE user_id=5").fetchone()[0] == 0, t
+
+
+@check
+def every_turn_and_thought_lands_in_the_jsonl_journal_and_forget_scrubs_it_there_too():
+    import tempfile
+    import httpx
+    from kitten.brain import Brain
+    from kitten.journal import Journal
+    sse = "".join(f"data: {json.dumps(c)}\n\n" for c in (
+        {"choices": [{"delta": {"content": "hi <think>x</think>there 😄"}}]},
+        {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 5,
+                                  "prompt_tokens_details": {"cached_tokens": 32}}})) + "data: [DONE]\n\n"
+    seen = []
+
+    def handler(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, text=sse)
+
+    with tempfile.TemporaryDirectory() as d:
+        brain = Brain("http://127.0.0.1:1/v1", "qwen")
+        brain.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        m = Memory(":memory:", Journal(d, session="20261201T063341"))
+        h = Heart(brain, m, Wardrobe(ROOT / "dress"))
+
+        async def go():
+            p = h.meet(1, "ShadowAlzazel")
+            m.note(1, "likes elves")
+            assert await h.say_once(p, 77, "Hi") == "hi there 😄"
+            await h.muse(p, "story")
+            h.meet(2, "sam")
+            await h.say_once(m.person(2), 78, "yo")
+        asyncio.run(go())
+        assert seen[0]["stream_options"] == {"include_usage": True}
+        files = list(Path(d).glob("*.jsonl"))
+        lines = [json.loads(x) for x in files[0].read_text(encoding="utf-8").splitlines()]
+        assert len(files) == 1 and len(lines) == 5, lines
+        you, her, story = lines[:3]
+        assert you["role"] == "user" and you["content"] == "Hi" and you["user"] == "ShadowAlzazel"
+        assert you["origin"] == "[DISCORD:TEXT]" and you["surface"] == "discord" and you["room"] == "77"
+        assert you["session"] == "20261201T063341" and you["iso"].endswith("+00:00")
+        assert her["content"] == "hi there 😄" and "😄" in files[0].read_text(encoding="utf-8"), "kept as said"
+        assert her["model"] == "qwen" and her["finish"] == "stop" and her["recalled"] == [1]
+        assert her["usage"] == {"prompt_tokens": 40, "completion_tokens": 5, "cache_read_tokens": 32,
+                                "cache_write_tokens": 0} and her["latency_ms"] >= 0
+        assert story["origin"] == "[IDLE:STORY]" and story["medium"] == "private"
+        assert m.jsonl.lines_today() == 5
+        m.forget(1)
+        left = [json.loads(x) for x in files[0].read_text(encoding="utf-8").splitlines()]
+        assert [x["user"] for x in left] == ["sam", "sam"], "forget left lines in the journal"
+
+
+@check
+def a_journal_that_cant_be_written_never_stops_a_reply():
+    import tempfile
+    from kitten.journal import Journal
+    with tempfile.TemporaryDirectory() as d:
+        blocker = Path(d) / "file"
+        blocker.write_text("x")
+        m = Memory(":memory:", Journal(blocker / "journal"))          # a folder under a file: unwritable
+        m.person(1, "a")
+        m.say(5, 1, "user", "hi")
+        assert m.recent(5)[0]["text"] == "hi"
 
 
 @check

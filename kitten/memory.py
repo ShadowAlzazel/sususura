@@ -6,6 +6,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .journal import Journal
+
 DAY = 86_400.0
 NOTE_TTL = 60 * DAY          # Seraphim's "user" layer decays at 60d too
 SCHEMA = """
@@ -83,7 +85,8 @@ class Person:
 
 
 class Memory:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, journal: Journal | None = None):
+        self.jsonl = journal or Journal(None)
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
@@ -133,13 +136,23 @@ class Memory:
         for table in ("turns", "notes", "nudge_log", "journal", "people"):
             self.db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
         self.db.commit()
+        self.jsonl.forget(user_id)
+
+    def _name(self, user_id: int) -> str:
+        row = self.db.execute("SELECT name FROM people WHERE user_id=?", (user_id,)).fetchone()
+        return row[0] if row else str(user_id)
 
     # ----------------------------------------------------------------- turns
 
-    def say(self, place: int, user_id: int, role: str, text: str, medium: str = "text") -> None:
+    def say(self, place: int, user_id: int, role: str, text: str, medium: str = "text", *,
+            kind: str | None = None, **meta) -> None:
+        """A turn, into the db and the JSONL journal (with whatever the brain reported)."""
+        now = time.time()
         self.db.execute("INSERT INTO turns(place,user_id,role,text,medium,at) VALUES (?,?,?,?,?,?)",
-                        (place, user_id, role, text, medium, time.time()))
+                        (place, user_id, role, text, medium, now))
         self.db.commit()
+        self.jsonl.write(role=role, content=text, user=self._name(user_id), user_id=user_id,
+                           kind=kind or medium, medium=medium, room=place, now=now, **meta)
 
     def recent(self, place: int, limit: int = 24) -> list[sqlite3.Row]:
         rows = self.db.execute(
@@ -167,22 +180,27 @@ class Memory:
         return not dup
 
     def notes(self, user_id: int, limit: int = 15) -> list[str]:
-        """Freshest and most-reinforced first; anything older than the TTL is gone."""
+        return [text for _, text in self.recall(user_id, limit)]
+
+    def recall(self, user_id: int, limit: int = 15) -> list[tuple[int, str]]:
+        """(id, text) of notes, freshest and most-reinforced first; past the TTL they're gone."""
         cutoff = time.time() - NOTE_TTL
         self.db.execute("DELETE FROM notes WHERE user_id=? AND at<?", (user_id, cutoff))
         rows = self.db.execute(
-            "SELECT text FROM notes WHERE user_id=? ORDER BY hits DESC, at DESC LIMIT ?",
+            "SELECT id, text FROM notes WHERE user_id=? ORDER BY hits DESC, at DESC LIMIT ?",
             (user_id, limit)).fetchall()
-        return [r[0] for r in rows]
+        return [(r[0], r[1]) for r in rows]
 
     # ---------------------------------------------------------------- nudges
 
     # --------------------------------------------------------------- journal
 
-    def jot(self, user_id: int, kind: str, text: str, at: float | None = None) -> None:
-        self.db.execute("INSERT INTO journal(user_id,kind,text,at) VALUES (?,?,?,?)",
-                        (user_id, kind, text, at or time.time()))
+    def jot(self, user_id: int, kind: str, text: str, at: float | None = None, **meta) -> None:
+        at = at or time.time()
+        self.db.execute("INSERT INTO journal(user_id,kind,text,at) VALUES (?,?,?,?)", (user_id, kind, text, at))
         self.db.commit()
+        self.jsonl.write(role="assistant", content=text, user=self._name(user_id), user_id=user_id,
+                           kind=kind, medium="private", room=None, now=at, **meta)
 
     def on_mind(self, user_id: int, kinds: tuple[str, ...] = ("thought", "story", "plan"),
                 limit: int = 3, now: float | None = None) -> list[sqlite3.Row]:

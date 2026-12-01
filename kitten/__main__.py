@@ -83,13 +83,15 @@ def main() -> int:
     from .bot import Kitten
     from .brain import make_brain
     from .heart import Heart
+    from .journal import Journal
     from .memory import Memory
     from .voice.ear import Ear
 
     async def run() -> None:
         brain = make_brain(cfg)
         ear = Ear(cfg.ear_url, cfg.ear_model, cfg.ear_key, cfg.ear_language)
-        bot = Kitten(cfg, Heart(brain, Memory(cfg.db_path), wardrobe), voices, ear)
+        memory = Memory(cfg.db_path, Journal(cfg.journal_dir))
+        bot = Kitten(cfg, Heart(brain, memory, wardrobe), voices, ear)
         try:
             await bot.start(cfg.token)
         finally:

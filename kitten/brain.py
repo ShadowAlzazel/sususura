@@ -63,9 +63,13 @@ class Brain:
         await self.http.aclose()
 
     async def stream(self, messages: list[dict], *, temperature: float = 0.9,
-                     max_tokens: int = 300) -> AsyncIterator[str]:
+                     max_tokens: int = 300, meta: dict | None = None) -> AsyncIterator[str]:
+        """meta, when given, is filled with model, usage and finish for the journal."""
         body = {"model": self.model, "messages": messages, "stream": True,
-                "temperature": temperature, "max_tokens": max_tokens}
+                "temperature": temperature, "max_tokens": max_tokens,
+                "stream_options": {"include_usage": True}}
+        meta = {} if meta is None else meta
+        meta["model"] = self.model
         think = ThinkFilter()
         try:
             async with self.http.stream("POST", f"{self.url}/chat/completions", json=body) as r:
@@ -78,8 +82,14 @@ class Brain:
                     if data == "[DONE]":
                         break
                     try:
-                        delta = json.loads(data)["choices"][0].get("delta", {})
-                    except (ValueError, KeyError, IndexError):
+                        chunk = json.loads(data)
+                        if chunk.get("usage"):
+                            meta["usage"] = openai_usage(chunk["usage"])
+                        choice = chunk["choices"][0]
+                        if choice.get("finish_reason"):
+                            meta["finish"] = choice["finish_reason"]
+                        delta = choice.get("delta") or {}
+                    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
                         continue
                     piece = think.feed(delta.get("content") or "")
                     if piece:
@@ -92,6 +102,23 @@ class Brain:
 
     async def complete(self, messages: list[dict], **kw) -> str:
         return "".join([p async for p in self.stream(messages, **kw)]).strip()
+
+
+def openai_usage(u: dict) -> dict:
+    cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+    return {"prompt_tokens": u.get("prompt_tokens", 0), "completion_tokens": u.get("completion_tokens", 0),
+            "cache_read_tokens": cached or 0, "cache_write_tokens": 0}
+
+
+def claude_usage(u) -> dict:
+    return {"prompt_tokens": (u.input_tokens or 0) + (u.cache_read_input_tokens or 0)
+            + (u.cache_creation_input_tokens or 0),
+            "completion_tokens": u.output_tokens or 0,
+            "cache_read_tokens": u.cache_read_input_tokens or 0,
+            "cache_write_tokens": u.cache_creation_input_tokens or 0}
+
+
+CLAUDE_FINISH = {"end_turn": "stop", "max_tokens": "length", "stop_sequence": "stop"}
 
 
 def for_claude(messages: list[dict]) -> tuple[str, list[dict]]:
@@ -117,9 +144,11 @@ class ClaudeBrain:
         await self.client.close()
 
     async def stream(self, messages: list[dict], *, temperature: float = 0.9,
-                     max_tokens: int = 300) -> AsyncIterator[str]:
+                     max_tokens: int = 300, meta: dict | None = None) -> AsyncIterator[str]:
         # temperature is ignored: Haiku 5.5 rejects non-default sampling.
         system, msgs = for_claude(messages)
+        meta = {} if meta is None else meta
+        meta.update(model=self.model, brain_notes=["this model takes no temperature; it was not sent"])
         think = ThinkFilter()
         try:
             async with self.client.messages.stream(
@@ -129,6 +158,9 @@ class ClaudeBrain:
                     piece = think.feed(text)
                     if piece:
                         yield piece
+                final = await s.get_final_message()
+                meta["usage"] = claude_usage(final.usage)
+                meta["finish"] = CLAUDE_FINISH.get(final.stop_reason, final.stop_reason)
         except self._errors as err:
             raise BrainError(str(err)) from err
         tail = think.flush()
