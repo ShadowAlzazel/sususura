@@ -34,6 +34,8 @@ def main() -> int:
         load_dotenv()
     except ImportError:
         pass
+    from .config import apply_config_file
+    apply_config_file()                     # CONFIG.toml fills what .env left unset
     setup_logging(os.environ.get("LOG_DIR", "logs"))
     cfg = Config.from_env()
 

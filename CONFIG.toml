@@ -1,0 +1,56 @@
+# Susu's launch settings. Edit, then restart her (Start_Susu.bat).
+#
+# Secrets and Discord ids stay in .env (never commit that): DISCORD_TOKEN, ANTHROPIC_KEY, BRAIN_KEY,
+# EAR_KEY, ELEVENLABS_KEY, OWNER_ID, ALLOWED_USER_IDS, HOME_GUILD_ID, CALL_CATEGORY_ID.
+# Anything set in .env (or the real environment) wins over this file.
+# Keys are the same names as the environment variables, just lowercase.
+
+[brain]
+brain = "anthropic"                # "anthropic" (Claude) or "openai" (any OpenAI-compatible endpoint)
+anthropic_model = "claude-haiku-5-5"
+brain_url = "http://localhost:11434/v1"   # for brain = "openai" (here: local Ollama)
+brain_model = "qwen3.5:9b"
+brain_timeout = 60
+
+[presence]
+presence = false                   # see what friends are playing; needs Presence + Server Members intents
+
+[ears]                             # speech-to-text on calls (speaches/whisper in compose.yaml)
+ear_url = "http://127.0.0.1:8000/v1"
+ear_model = "Systran/faster-whisper-small"
+ear_language = "en"
+
+[voices]                           # each engine is on when its url is set; people pick with /voice
+default_voice = "kokoro"
+kokoro_url = "http://127.0.0.1:8880/v1"
+sovits_url = "http://127.0.0.1:9880"      # upstream GPT-SoVITS (python -m kitten.setup_sovits)
+amika_url = "http://127.0.0.1:8002"       # OpenAmika voice server (Amika, Sakura; local only)
+voice_character = "MekaHime_Amika"        # voice the Amika server loads first
+
+[calls]
+endpoint_ms = 450                  # silence before she answers; lower = snappier
+partial_ms = 200
+hangup_after_s = 60                # she hangs up this long after you leave
+
+[nudges]                           # messages she starts herself (each person opts in with /settings)
+nudge_every_s = 600
+nudge_min_gap_h = 6
+nudge_max_per_day = 3
+
+[idle]                             # her idle life: looking around, thoughts, stories, plans
+idle_every_s = 45                  # how often she looks around (games need presence = true)
+muse_every_min = 20                # at least this long between thoughts (brain calls)
+muse_per_day = 24                  # brain calls a day for idle thinking; 0 = off
+
+[files]                            # relative paths are from this folder
+dress = ""                         # which dress in dress/ (blank = the first)
+dress_dir = "dress"
+db_path = "data/kitten.db"
+journal_dir = "data/journal"       # JSONL copy of every turn and thought; "" = off
+speakers_dir = ".weights/speakers"
+weights_dir = ".weights"
+voices_dir = ".voices"
+log_dir = "logs"                   # "" = console only
+
+[doctor]
+doctor_port = 8765                 # read-only status page at http://127.0.0.1:<port>; 0 = off

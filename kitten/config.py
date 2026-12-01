@@ -2,8 +2,42 @@
 from __future__ import annotations
 
 import os
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG_FILE = ROOT / "CONFIG.toml"
+# These never come from CONFIG.toml: it's committed, they live only in .env.
+SECRET_KEYS = {"DISCORD_TOKEN", "ANTHROPIC_KEY", "ANTHROPIC_API_KEY", "BRAIN_KEY", "EAR_KEY",
+               "ELEVENLABS_KEY", "OWNER_ID", "ALLOWED_USER_IDS", "HOME_GUILD_ID", "CALL_CATEGORY_ID"}
+
+
+def config_file_values(path: Path = CONFIG_FILE) -> dict[str, str]:
+    """CONFIG.toml flattened to ENV_NAME -> text. Sections are only for reading; keys are env names."""
+    if not path.is_file():
+        return {}
+    out: dict[str, str] = {}
+
+    def walk(table: dict) -> None:
+        for key, value in table.items():
+            if isinstance(value, dict):
+                walk(value)
+            elif key.upper() not in SECRET_KEYS:
+                out[key.upper()] = str(value).lower() if isinstance(value, bool) else str(value)
+
+    walk(tomllib.loads(path.read_text(encoding="utf-8")))
+    return out
+
+
+def apply_config_file(path: Path = CONFIG_FILE, environ=os.environ) -> list[str]:
+    """Fill settings from CONFIG.toml that .env / the environment left unset or blank."""
+    filled = []
+    for key, value in config_file_values(path).items():
+        if not environ.get(key):
+            environ[key] = value
+            filled.append(key)
+    return filled
 
 
 def _ids(raw: str) -> set[int]:

@@ -9,10 +9,22 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
 | piece | what | where |
 |---|---|---|
 | Susu | the Discord bot | `<susu>`, `python -m kitten` |
-| brain | Claude Haiku (or local Ollama) | `.env`: `BRAIN=anthropic` / `openai` |
+| brain | Claude Haiku (or local Ollama) | `CONFIG.toml` `[brain]`: `brain = "anthropic"` / `"openai"` |
 | Kokoro + whisper | default voice, and her ears on calls | Docker, `compose.yaml` |
 | GPT-SoVITS | upstream api_v2 (MIT): Ireil, YJ, trained voices (`/voice sovits`) | `<susu>\.weights\engine`, port 9880, GPU |
 | voice server | OpenAmika's: Amika, Sakura (local only, never shipped) | `<amika>\vendor\tts-engine`, port 8002, GPU |
+
+## Config: two files
+
+| file | what | in git? |
+|---|---|---|
+| `CONFIG.toml` | every launch setting: brain model, voices and their URLs, call timing, nudges, idle life, doctor port, file paths. Commented by section. | yes (no secrets in it) |
+| `.env` | secrets and Discord ids (token, API keys, owner/friend ids, home server), plus this PC's install paths that `Start_Susu.bat` saves | never |
+
+Keys in `CONFIG.toml` are the environment variable names in lowercase (`default_voice` is
+`DEFAULT_VOICE`). Anything set in `.env` or the real environment wins; a blank line in `.env`
+doesn't hide `CONFIG.toml`. Secret names are never read from `CONFIG.toml`, even if someone
+puts them there. Edit, then restart her.
 
 ## One-time setup
 
@@ -22,13 +34,14 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
    cd <susu>
    py -3.13 -m venv .venv
    .venv\Scripts\python.exe -m pip install -r requirements.txt
-   copy .env.example .env      # then fill it in (Discord token, ids, ANTHROPIC_KEY, ...)
+   copy .env.example .env      # then fill it in (Discord token, ids, ANTHROPIC_API_KEY, ...)
+   notepad CONFIG.toml         # brain, voices, timing: the defaults work for this PC
    .venv\Scripts\python.exe tests\run_all.py    # must be all green
    ```
 
    `davey` must stay below 0.2 (pinned in `requirements.txt`), or calls are silent.
 
-2. **Discord app**: see README "Setup". Intents: none needed unless `PRESENCE=true`.
+2. **Discord app**: see README "Setup". Intents: none needed unless `presence = true` in `CONFIG.toml`.
    Invite with `bot` + `applications.commands`, permissions `53562448`.
 
 3. **Kokoro + whisper (Docker Desktop)**
@@ -46,8 +59,8 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
    ```
 
    It clones a pinned commit into `.weights\engine`, builds its own venv with CUDA torch, and
-   fetches the pretrained models. It saves `SOVITS_ENGINE_DIR` and
-   `SOVITS_URL=http://127.0.0.1:9880` in `.env`. Running it again only redoes what's missing.
+   fetches the pretrained models. It saves `SOVITS_ENGINE_DIR` in `.env`; `sovits_url` is in
+   `CONFIG.toml` (`http://127.0.0.1:9880`). Running it again only redoes what's missing.
    Then `/voice backend:sovits voice_id:Ireil` (any folder in `.weights\speakers`).
 
 5. **OpenAmika voice server** (only for Amika and Sakura, which stay on this PC)
@@ -63,15 +76,16 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
    there is a junction to `<amika>\vendor\tts-engine\Speakers\MekaHime_Amika`.
    `.weights\` and `.voices\` are gitignored.
 
-   In `.env`: `AMIKA_URL=http://127.0.0.1:8002`.
+   In `CONFIG.toml` `[voices]`: `amika_url = "http://127.0.0.1:8002"` (blank it to turn Amika off).
 
 ## Every time (after a reboot)
 
 Double-click **`Start_Susu.bat`** in the repo root (Docker Desktop must be running). It:
 
 1. runs `docker compose up -d` (Kokoro + whisper) and fetches the whisper model if missing,
-2. starts the GPT-SoVITS voice server in the background if `AMIKA_URL` is set and it isn't up
-   yet (log: `logs\voice-server.log`), and waits for `/ping`,
+2. starts the OpenAmika voice server (if `amika_url` is set; log `logs\voice-server.log`) and
+   upstream GPT-SoVITS (if `sovits_url` is set; log `logs\sovits.log`) in the background when
+   they aren't up yet, and waits until they answer,
 3. runs Susu in that window. Close it or Ctrl-C to stop her; the voice server and Docker keep
    running (stop them from Task Manager / `docker compose stop`).
 
@@ -79,8 +93,10 @@ Double-click **`Start_Susu.bat`** in the repo root (Docker Desktop must be runni
 
 ### Local paths
 
-All machine-specific paths live in `.env` (gitignored). The first `Start_Susu.bat` asks for
-the voice server folder and saves it as `VOICE_ENGINE_DIR`. To see every path at once:
+Install folders specific to this PC (`VOICE_ENGINE_DIR`, `SOVITS_ENGINE_DIR`) live in `.env`;
+the first `Start_Susu.bat` asks for the voice server folder and saves it. The repo-relative
+folders (`speakers_dir`, `weights_dir`, `voices_dir`, `log_dir`) are in `CONFIG.toml`
+`[files]`. To see every path at once, with `CONFIG.toml`'s location:
 
 ```powershell
 .\Start_Susu.bat --paths

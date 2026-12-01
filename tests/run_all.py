@@ -27,6 +27,13 @@ from kitten.nudges import may_nudge                          # noqa: E402
 from kitten.voice import sink as sinkmod                     # noqa: E402
 from kitten.voice.tts import Voices, decode_wav, to_discord  # noqa: E402
 
+def documented_settings() -> set[str]:
+    """Every setting a person can find: secrets in .env.example, the rest in CONFIG.toml."""
+    from kitten.config import CONFIG_FILE, config_file_values
+    env = {ln.split("=")[0].strip() for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
+    return env | set(config_file_values(CONFIG_FILE))
+
+
 CHECKS = []
 
 
@@ -883,6 +890,26 @@ def call_rooms_get_a_safe_readable_name():
 
 
 @check
+def config_toml_fills_settings_but_env_wins_and_secrets_never_come_from_it():
+    import tempfile
+    from kitten.config import CONFIG_FILE, apply_config_file, config_file_values
+    p = Path(tempfile.mkdtemp(prefix="kitten-cfg-")) / "CONFIG.toml"
+    p.write_text('[voices]\ndefault_voice = "amika"\nkokoro_url = "http://k/v1"\namika_url = "http://a"\n'
+                 '[presence]\npresence = true\n[calls]\nendpoint_ms = 300\n'
+                 '[oops]\ndiscord_token = "nope"\n', encoding="utf-8")
+    env = {"KOKORO_URL": "http://mine/v1", "AMIKA_URL": ""}
+    filled = apply_config_file(p, env)
+    assert env["KOKORO_URL"] == "http://mine/v1"               # .env wins
+    assert env["AMIKA_URL"] == "http://a"                       # a blank .env line doesn't hide CONFIG.toml
+    assert env["DEFAULT_VOICE"] == "amika" and env["PRESENCE"] == "true" and env["ENDPOINT_MS"] == "300"
+    assert "DISCORD_TOKEN" not in env and "KOKORO_URL" not in filled
+    shipped = config_file_values(CONFIG_FILE)                    # the real one parses, holds no secrets
+    assert "DEFAULT_VOICE" in shipped and not ({"DISCORD_TOKEN", "ANTHROPIC_KEY", "OWNER_ID"} & set(shipped))
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert "DEFAULT_VOICE" not in example and "DISCORD_TOKEN" in example
+
+
+@check
 def local_paths_come_from_env_with_repo_defaults_and_the_voice_server_gets_them():
     import tempfile
     from kitten.start import resolve_paths, voice_server_cmd
@@ -898,7 +925,7 @@ def local_paths_come_from_env_with_repo_defaults_and_the_voice_server_gets_them(
     assert cmd[1:] == ["main.py", "--port", "8002", "--host", "127.0.0.1",
                        "--speakers-dir", str(root / "my/speakers")], cmd
     assert "--character" in voice_server_cmd(engine, root, 8002, "Ireil")
-    keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
+    keys = documented_settings()
     assert {"VOICE_ENGINE_DIR", "SPEAKERS_DIR", "WEIGHTS_DIR", "VOICES_DIR"} <= keys
 
 
@@ -1067,7 +1094,7 @@ def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     assert "resampy==0.4.3" in text, "upstream forgets resampy; /tts 400'd without it on the PC"
     assert "lid.176.bin" in setup_sovits.FETCH_MODELS, "zh prompts (Amika, Sakura) need fast_langdetect"
     assert "mekahime" not in text.lower() and "amika" not in text.lower(), "ships without Amika"
-    keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
+    keys = documented_settings()
     assert {"SOVITS_URL", "SOVITS_ENGINE_DIR"} <= keys
 
 
