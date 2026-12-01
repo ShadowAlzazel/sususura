@@ -26,7 +26,10 @@ class Config:
     owner_id: int = 0
     presence: bool = False                 # see what friends are playing (privileged intents)
 
-    # brain: any OpenAI-compatible chat endpoint (OpenRouter, Ollama, LM Studio, ...)
+    # brain: "openai" = any OpenAI-compatible endpoint (OpenRouter, Ollama, ...); "anthropic" = Claude
+    brain: str = "openai"
+    anthropic_key: str = ""
+    anthropic_model: str = "claude-haiku-5-5"
     brain_url: str = "https://openrouter.ai/api/v1"
     brain_key: str = ""
     brain_model: str = ""
@@ -72,6 +75,9 @@ class Config:
             allowed=_ids(e("ALLOWED_USER_IDS", "")),
             owner_id=int(e("OWNER_ID", "0") or 0),
             presence=_bool(e("PRESENCE"), False),
+            brain=(e("BRAIN", "") or "openai").strip().lower(),
+            anthropic_key=e("ANTHROPIC_API_KEY", "") or e("ANTHROPIC_KEY", ""),
+            anthropic_model=e("ANTHROPIC_MODEL", "") or cls.anthropic_model,
             brain_url=e("BRAIN_URL", cls.brain_url).rstrip("/"),
             brain_key=e("BRAIN_KEY", ""),
             brain_model=e("BRAIN_MODEL", ""),
@@ -99,11 +105,20 @@ class Config:
     def allows(self, user_id: int) -> bool:
         return user_id == self.owner_id or user_id in self.allowed
 
+    def brain_name(self) -> str:
+        return (f"claude: {self.anthropic_model}" if self.brain == "anthropic"
+                else f"{self.brain_model or '?'} at {self.brain_url}")
+
     def problems(self) -> list[str]:
         out = []
         if not self.token:
             out.append("DISCORD_TOKEN is empty")
-        if not self.brain_model:
+        if self.brain == "anthropic":
+            if not self.anthropic_key:
+                out.append("BRAIN=anthropic but ANTHROPIC_API_KEY is empty")
+        elif self.brain != "openai":
+            out.append(f"BRAIN must be openai or anthropic, not {self.brain!r}")
+        elif not self.brain_model:
             out.append("BRAIN_MODEL is empty")
         if not self.allowed and not self.owner_id:
             out.append("nobody is allowed: set OWNER_ID and/or ALLOWED_USER_IDS")

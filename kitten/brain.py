@@ -1,4 +1,4 @@
-"""The brain: any OpenAI-compatible chat endpoint. It thinks; it does not format."""
+"""The brain: any OpenAI-compatible chat endpoint, or Claude. It thinks; it does not format."""
 from __future__ import annotations
 
 import json
@@ -6,6 +6,8 @@ import logging
 from typing import AsyncIterator
 
 import httpx
+
+from . import render
 
 logger = logging.getLogger("kitten.brain")
 
@@ -90,3 +92,54 @@ class Brain:
 
     async def complete(self, messages: list[dict], **kw) -> str:
         return "".join([p async for p in self.stream(messages, **kw)]).strip()
+
+
+def for_claude(messages: list[dict]) -> tuple[str, list[dict]]:
+    """OpenAI-shaped messages -> (system, messages) for the Messages API."""
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    rest = [{"role": m["role"], "content": m["content"]} for m in messages
+            if m["role"] != "system" and m["content"]]
+    if not rest or rest[0]["role"] != "user":
+        rest.insert(0, {"role": "user", "content": render.CONVO_OPENS})
+    return system, rest
+
+
+class ClaudeBrain:
+    """Claude through the Anthropic SDK. Same stream()/complete() as Brain."""
+
+    def __init__(self, model: str, key: str, timeout: float = 60.0):
+        import anthropic                                    # only needed for BRAIN=anthropic
+        self._errors = anthropic.APIError
+        self.model = model
+        self.client = anthropic.AsyncAnthropic(api_key=key, timeout=timeout)
+
+    async def close(self) -> None:
+        await self.client.close()
+
+    async def stream(self, messages: list[dict], *, temperature: float = 0.9,
+                     max_tokens: int = 300) -> AsyncIterator[str]:
+        # temperature is ignored: Haiku 5.5 rejects non-default sampling.
+        system, msgs = for_claude(messages)
+        think = ThinkFilter()
+        try:
+            async with self.client.messages.stream(
+                    model=self.model, max_tokens=max_tokens, system=system, messages=msgs,
+                    thinking={"type": "disabled"}, output_config={"effort": "low"}) as s:
+                async for text in s.text_stream:
+                    piece = think.feed(text)
+                    if piece:
+                        yield piece
+        except self._errors as err:
+            raise BrainError(str(err)) from err
+        tail = think.flush()
+        if tail:
+            yield tail
+
+    async def complete(self, messages: list[dict], **kw) -> str:
+        return "".join([p async for p in self.stream(messages, **kw)]).strip()
+
+
+def make_brain(cfg):
+    if cfg.brain == "anthropic":
+        return ClaudeBrain(cfg.anthropic_model, cfg.anthropic_key, cfg.brain_timeout)
+    return Brain(cfg.brain_url, cfg.brain_model, cfg.brain_key, cfg.brain_timeout)

@@ -17,6 +17,19 @@
 - Resampling keeps its remainder, so there's no click at packet boundaries for whisper to
   hear as noise (from Seraphim).
 
+## brain.py
+
+- `BRAIN=anthropic` runs Claude through the Anthropic SDK (`ClaudeBrain`), default
+  `claude-haiku-5-5`. Not through an OpenAI-compatible shim: Haiku 5.5 rejects a non-default
+  `temperature` with a 400, and `Brain` always sends one. `ClaudeBrain` takes the argument and
+  drops it. Caught by `claude_is_never_sent_a_temperature_haiku_rejects_it`.
+- Thinking is off and effort is `low`: she sends one or two lines, and with thinking on the
+  thinking tokens come out of `max_tokens` (120 on calls), which would cut her off.
+- The Messages API wants a user turn first. A DM she opened herself (a nudge) starts with
+  hers, so `for_claude` puts `render.CONVO_OPENS` in front.
+- `ANTHROPIC_KEY` is read as well as `ANTHROPIC_API_KEY`, since that's the name the first
+  live `.env` used.
+
 ## voice/mouth.py
 
 - `discord.PCMAudio` returns `b""` for a last frame shorter than 20 ms, which ends playback

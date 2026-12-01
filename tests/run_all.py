@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from kitten import render                                    # noqa: E402
-from kitten.brain import ThinkFilter                         # noqa: E402
+from kitten.brain import ThinkFilter, for_claude, make_brain    # noqa: E402
 from kitten.config import Config                             # noqa: E402
 from kitten.dress import Wardrobe                            # noqa: E402
 from kitten.games import Game, Table, rps_round              # noqa: E402
@@ -124,6 +124,65 @@ def think_tags_never_reach_her_reply_even_split_across_pieces():
     out = "".join(f.feed(p) for p in ["hi <thi", "nk>secret plan</th", "ink> there", " :3"]) + f.flush()
     assert out == "hi  there :3", repr(out)
 
+
+
+@check
+def claude_gets_one_system_prompt_and_a_user_turn_first():
+    system, msgs = for_claude([
+        {"role": "system", "content": "be susu"},
+        {"role": "assistant", "content": "hiii did u eat"},     # a DM she opened herself
+        {"role": "user", "content": "yes"},
+        {"role": "assistant", "content": ""},
+    ])
+    assert system == "be susu"
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user"], msgs
+    assert msgs[0]["content"] == render.CONVO_OPENS
+
+
+@check
+def brain_anthropic_picks_claude_and_needs_only_its_key():
+    import os
+    cfg = Config(token="x", owner_id=1, home_guild_id=2, brain="anthropic")
+    assert any("ANTHROPIC_API_KEY" in p for p in cfg.problems())
+    cfg.anthropic_key = "k"
+    assert cfg.problems() == [], "BRAIN_MODEL isn't needed for Claude"
+    assert type(make_brain(cfg)).__name__ == "ClaudeBrain"
+    assert make_brain(cfg).model == "claude-haiku-5-5"
+    old = dict(os.environ)
+    try:
+        os.environ.update(BRAIN="anthropic", ANTHROPIC_KEY="k2")
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        assert Config.from_env().anthropic_key == "k2", "the ANTHROPIC_KEY spelling works too"
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+    assert type(make_brain(Config(brain_model="m"))).__name__ == "Brain"
+
+
+@check
+def claude_is_never_sent_a_temperature_haiku_rejects_it():
+    class FakeStream:
+        def __init__(self, kw):
+            FakeStream.kw = kw
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        @property
+        async def text_stream(self):
+            for piece in ("hi <thi", "nk>hmm</think>", " :3"):
+                yield piece
+
+    cfg = Config(brain="anthropic", anthropic_key="k")
+    b = make_brain(cfg)
+    b.client.messages.stream = lambda **kw: FakeStream(kw)
+    out = asyncio.run(b.complete([{"role": "user", "content": "hey"}], temperature=1.0, max_tokens=12))
+    assert out == "hi  :3", repr(out)
+    assert "temperature" not in FakeStream.kw and FakeStream.kw["max_tokens"] == 12
+    assert FakeStream.kw["model"] == "claude-haiku-5-5"
 
 # ----------------------------------------------------------------- memory
 

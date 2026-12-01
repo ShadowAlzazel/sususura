@@ -170,6 +170,12 @@ def rps_throw(theirs: str, mine: str, result: str) -> str:
     return f"[rock-paper-scissors: I threw {theirs}, you threw {mine}, so I {result}. React to it.]"
 
 
+# ------------------------------------------------------------------- brain
+
+# The Messages API wants a user turn first. A DM she opened herself starts with hers.
+CONVO_OPENS = "[they opened the chat]"
+
+
 # ------------------------------------------------------------------- calls
 
 JOINED_CALL = "[they just joined the call]"
