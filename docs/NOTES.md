@@ -108,3 +108,14 @@
   the home server. Bots can join one voice channel per guild, hence one call at a time.
 - The bot's own overwrite doesn't include `manage_channels`. Granting that in an overwrite
   can require Manage Roles. Guild-level Manage Channels is enough to create and delete rooms.
+
+## start.py
+
+- `Start_Susu.bat` runs `python -m kitten.start`: Docker, the whisper model, the GPT-SoVITS
+  voice server, then her. Each step is skipped when it's already up, so a second run is safe.
+- Local paths live in `.env` (already gitignored and per machine) rather than a new file. The
+  voice server folder is asked for once and saved with `dotenv.set_key`; `--paths` lists them.
+  `local_paths_come_from_env_with_repo_defaults_and_the_voice_server_gets_them` guards the
+  defaults and the server command.
+- The voice server runs without a window and keeps running after Susu stops, so a bot restart
+  doesn't reload ~2 GB of models.

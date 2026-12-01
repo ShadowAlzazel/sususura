@@ -722,6 +722,26 @@ def call_rooms_get_a_safe_readable_name():
     assert room_name("Susu", "🌸🌸") == "📞 susu-you"
 
 
+@check
+def local_paths_come_from_env_with_repo_defaults_and_the_voice_server_gets_them():
+    import tempfile
+    from kitten.start import resolve_paths, voice_server_cmd
+    root = Path(tempfile.gettempdir()) / "susu-root"
+    p = resolve_paths({}, root)
+    assert p["VOICE_ENGINE_DIR"] is None                       # asked for, never guessed
+    assert p["SPEAKERS_DIR"] == root / ".weights/speakers"
+    assert p["VOICES_DIR"] == root / ".voices"
+    engine = Path(tempfile.gettempdir()) / "tts-engine"
+    p = resolve_paths({"VOICE_ENGINE_DIR": str(engine), "SPEAKERS_DIR": "my/speakers"}, root)
+    assert p["VOICE_ENGINE_DIR"] == engine and p["SPEAKERS_DIR"] == root / "my/speakers"
+    cmd = voice_server_cmd(engine, p["SPEAKERS_DIR"], 8002)
+    assert cmd[1:] == ["main.py", "--port", "8002", "--host", "127.0.0.1",
+                       "--speakers-dir", str(root / "my/speakers")], cmd
+    assert "--character" in voice_server_cmd(engine, root, 8002, "Ireil")
+    keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
+    assert {"VOICE_ENGINE_DIR", "SPEAKERS_DIR", "WEIGHTS_DIR", "VOICES_DIR"} <= keys
+
+
 def main() -> int:
     bad = 0
     for fn in CHECKS:
