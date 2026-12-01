@@ -10,6 +10,7 @@ import discord
 from . import render
 from .brain import BrainError
 from .heart import Heart
+from .voice import note as voice_note
 from .voice.call import Phone
 
 logger = logging.getLogger("kitten.bot")
@@ -84,6 +85,24 @@ class Kitten(discord.Client):
             await channel.send(m, view=view if last and view else discord.utils.MISSING,
                                allowed_mentions=discord.AllowedMentions.none())
 
+    async def send_note(self, channel, person, text: str) -> bool:
+        """Say it as a Discord voice message. False means send it as text instead."""
+        words = render.speakable(text)
+        voice, voice_id = self.voices.pick(person.voice, person.voice_id)
+        if not words or voice is None:
+            return False
+        try:
+            async with channel.typing():
+                pcm, sr = await voice.speak(words, voice_id)
+                vn = await asyncio.to_thread(voice_note.make, pcm, sr)
+            route = discord.http.Route("POST", "/channels/{channel_id}/messages", channel_id=channel.id)
+            await self.http.request(route, form=voice_note.upload_form(vn))
+        except Exception as err:
+            logger.warning("voice note to %s failed, texting instead: %s", person.name, err)
+            return False
+        logger.info("voice note to %s (%.1fs)", person.name, vn.seconds)
+        return True
+
     # ------------------------------------------------------------- messages
 
     async def on_message(self, msg: discord.Message) -> None:
@@ -123,15 +142,17 @@ class Kitten(discord.Client):
         person = self.heart.meet(author.id, getattr(author, "display_name", author.name))
         if not server:
             self.heart.memory.set(author.id, dm_channel=channel.id)
+        as_note = not server and bool(self.voices.backends) and voice_note.wants_note(person)
         try:
             async with channel.typing():
                 reply = await self.heart.say_once(person, channel.id, text, server=server,
+                                                  medium=render.NOTE if as_note else render.TEXT,
                                                   activity=self.activity_of(author.id))
         except BrainError as err:
             logger.error("brain: %s", err)
             await channel.send("*(mrrp... my brain lagged, try again in a sec)*")
             return
-        if reply:
+        if reply and not (as_note and await self.send_note(channel, person, reply)):
             await self.send_texts(channel, reply)
 
     async def _stranger(self, msg: discord.Message, dm: bool) -> None:

@@ -23,6 +23,8 @@ Built from pieces of my other projects:
   (the API has none), so she opens a private voice room in her home server, joins it, and sends
   you the link. If you're already in voice there, she pulls you in. She hangs up 60 s after you
   leave. Talking over her interrupts her.
+- **Sends voice notes.** With `/settings voice_notes:sometimes` (or `always`) she answers some
+  DMs with a real Discord voice message in your `/voice` voice, for when you can't call.
 - **Plays.** `/play` covers `pretend` ("we're playing Valorant": she narrates her side),
   `20 questions`, `would you rather` and `rock paper scissors` (with buttons). A game ends
   itself after 30 idle minutes.
@@ -74,6 +76,7 @@ kitten/
     ear.py      speech to text
     tts.py      kokoro | sovits | amika | elevenlabs
     mouth.py    sentences out, synthesized one ahead
+    note.py     voice notes: Ogg Opus + waveform for Discord voice messages
     call.py     the "phone": private room, greeting, barge-in, hang-up
 dress/susu.v1.toml
 tests/run_all.py   offline checks, no Discord/model/network
