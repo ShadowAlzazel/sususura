@@ -5,11 +5,11 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Now
 
-- [ ] **Voice notes in DMs: test live.** Built (`/settings voice_notes:sometimes|always`,
-      `kitten/voice/note.py`). Check one arrives as a playable voice message with a waveform.
-- [ ] **Amika voice.** OpenAmika's GPT-SoVITS server (`vendor/tts-engine`) installing on the
-      owner's PC. Then `AMIKA_URL=http://127.0.0.1:8002` in `.env`, restart, try
-      `/voice backend:amika`. License accepted 2026-12-01 (personal use, 18+, credit MekaHime).
+- [ ] **Train her own voice.** Fine-tune GPT-SoVITS (the checkout that came with the Amika
+      server) on the owner's own audio: a more mature, girly, singer-like tone. Separate
+      training venv; result goes in `vendor/tts-engine/Speakers/<id>/` and is picked with
+      `/voice backend:amika voice_id:<id>`. Never train on Amika/Sakura output (their
+      licenses forbid it); check the terms of any tool that made the synthetic data.
 
 ## Calls
 
