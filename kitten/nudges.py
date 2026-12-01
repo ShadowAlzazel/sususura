@@ -25,14 +25,14 @@ def may_nudge(cfg, person, memory, *, activity: str | None = None, now: float | 
     return activity is not None or now - person.last_seen > IDLE_BEFORE_NUDGE_S
 
 
-async def maybe_nudge(bot, user_id: int, *, activity: str | None = None) -> bool:
+async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes: int = 0) -> bool:
     heart = bot.heart
     person = heart.memory.person(user_id)
     if not may_nudge(bot.cfg, person, heart.memory, activity=activity):
         return False
     try:
         user = bot.get_user(user_id) or await bot.fetch_user(user_id)
-        text = await heart.opener(person, activity)
+        text = await heart.opener(person, activity, minutes)
         if not text:
             return False
         dm = await user.create_dm()
@@ -48,7 +48,7 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None) -> bool
             await bot.send_texts(dm, text, view=view)
         heart.memory.say(dm.id, user_id, "assistant", text, render.NOTE if as_note else render.TEXT)
         heart.memory.nudged(user_id)
-        logger.info("nudged %s%s", person.name, f" about {activity}" if activity else "")
+        logger.info("nudged %s%s", person.name, f" about {activity} ({minutes} min in)" if activity else "")
         return True
     except discord.Forbidden:
         logger.info("%s has DMs closed to me; turning their nudges off", person.name)
@@ -65,3 +65,4 @@ async def nudge_loop(bot) -> None:
         for person in bot.heart.memory.people():
             if bot.cfg.allows(person.user_id) and random.random() < 0.35:
                 await maybe_nudge(bot, person.user_id)
+

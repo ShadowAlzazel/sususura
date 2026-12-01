@@ -75,7 +75,8 @@ def _ago(t: float, now: float) -> str:
 
 
 async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> dict:
-    """Everything the page shows. No token, key or message text ever goes in here."""
+    """Everything the page shows. No token, key or chat text ever goes in here; her own
+    journal (thoughts, stories, plans) does, since this page only opens on this computer."""
     now = now or time.time()
     cfg, voices, heart = bot.cfg, bot.voices, bot.heart
     dress = heart.wardrobe.latest
@@ -84,13 +85,16 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
     ready = bot.is_ready()
     call = bot.phone.call
     people = []
+    watch = getattr(bot, "watch", None)
     for p in heart.memory.people():
+        game = watch.since.get(p.user_id) if watch else None
         people.append({
             "name": p.name, "owner": p.user_id == cfg.owner_id, "allowed": cfg.allows(p.user_id),
             "voice": p.voice or voices.default or "none", "voice_id": p.voice_id or "default",
             "voice_notes": NOTE_WORDS.get(p.voice_notes, "off"), "nudges": p.nudges, "calls": p.calls,
             "quiet": f"{p.quiet_from}:00–{p.quiet_to}:00 (UTC{p.tz_offset:+d})",
-            "dress": f"v{p.dress}" if p.dress else "latest", "seen": _ago(p.last_seen, now)})
+            "dress": f"v{p.dress}" if p.dress else "latest", "seen": _ago(p.last_seen, now),
+            "playing": f"{game[0]} · {_ago(game[1], now).replace(' ago', '')}" if game else ""})
     return {
         "susu": {
             "name": user.display_name if user else dress.name, "avatar": str(user.display_avatar.url)
@@ -104,6 +108,8 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
         "call": {"with": heart.memory.person(call.user_id).name, "room": call.room.name, "for": _ago(call.started, now)
                  .replace(" ago", "")} if call else None,
         "people": people,
+        "journal": [{"kind": r["kind"], "about": heart.memory.person(r["user_id"]).name,
+                     "when": _ago(r["at"], now), "text": r["text"]} for r in heart.memory.journal(6)],
         "settings": [
             ["discord token", "set" if cfg.token else "missing"],
             ["brain key", "set" if (cfg.anthropic_key or cfg.brain_key) else "missing"],
@@ -113,6 +119,8 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
             ["answer after silence", f"{cfg.endpoint_ms} ms"],
             ["hang up after", f"{cfg.hangup_after_s} s alone"],
             ["nudges", f"max {cfg.nudge_max_per_day}/day, {cfg.nudge_min_gap_h:g} h apart"],
+            ["idle thinking", f"max {cfg.muse_per_day}/day, {cfg.muse_every_min:g} min apart"
+             if cfg.muse_per_day else "off"],
         ],
         "paths": [["speakers", str(Path(cfg.speakers_dir).resolve())],
                   ["database", str(Path(cfg.db_path).resolve())],

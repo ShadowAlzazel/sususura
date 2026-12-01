@@ -176,3 +176,26 @@
   (`doctor_probes_what_is_really_up_and_never_shows_a_secret`).
 - The page is a static `doctor.html` that renders `/api/status` with `textContent`, so names
   can't inject HTML. Nothing on it changes anything.
+
+## idle.py
+
+- The owner wanted her to have a life while nobody's talking: notice games, think, write little
+  stories, plan. One slow loop looks around every `IDLE_EVERY_S` (45 s, jittered to 30-60 s). A
+  look costs nothing; most looks do nothing.
+- Games (only with `PRESENCE=true`, since without the intents Discord never shows them): `Watch`
+  keeps (game, since) per person, fed by both the presence event and the loop, so a game already
+  running when she wakes counts too and the same game is never "news" twice. `may_glance` sits on
+  `may_nudge` and doesn't loosen it (opt-in, quiet hours, daily cap, 2 h game gap). It adds: 30 min
+  into the game, not within 10 min of them talking to her, not on a call with them, and a 15% roll
+  per look (`a_long_game_gets_a_glance_but_not_mid_chat_on_a_call_or_twice_in_two_hours`). The prompt
+  asks her not to sound like she's tracking them.
+- Thinking is the only part that costs: one brain call per thought, at least `MUSE_EVERY_MIN` (20)
+  apart and at most `MUSE_PER_DAY` (24) a day, so a day on Haiku is cents. Never while someone is
+  talking to her or she's on a call (`she_thinks_only_when_idle_on_a_gap_and_under_the_daily_cap`).
+  She thinks about people she's talked to in the last 14 days, the most recent most often.
+- What she thinks goes in the `journal` table, never straight to anyone. Fresh entries (2 days)
+  join her DM prompt under "On your mind", before the boundaries so those still win; not in servers,
+  where others read along. A story or plan can become the reason for a normal nudge, which still
+  follows every nudge rule, and is marked shared so she sends it once
+  (`a_thought_colours_her_next_reply_and_a_story_is_sent_once_in_a_nudge`). `/forget` deletes the
+  journal about that person too. The doctor page shows the last six entries.

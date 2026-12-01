@@ -28,7 +28,7 @@ SENTENCE_END = re.compile(r"[.!?…。！？~]+['\")\]]?(\s|$)|\n")
 
 def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium: str,
            activity: str | None = None, scene: str | None = None,
-           now: float | None = None) -> str:
+           on_mind: list[tuple[str, str]] = (), now: float | None = None) -> str:
     now = now or time.time()
     local = datetime.fromtimestamp(now + person.tz_offset * 3600, tz=timezone.utc)
     parts = [
@@ -47,6 +47,10 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
     if notes:
         parts.append("## What you know about " + person.name)
         parts += [f"- {n}" for n in notes]
+    if on_mind:
+        parts.append("## On your mind (from while they were away; bring one up only if it fits "
+                     "and you haven't already)")
+        parts += [f"- ({ON_MIND_LABEL[k]}) {t}" for k, t in on_mind]
     if scene:
         parts += ["## Game", scene]
     parts += ["## Boundaries (these win)", dress.boundaries]
@@ -84,13 +88,65 @@ def parse_notes(reply: str) -> list[str]:
             if ln.strip().startswith("- ") and len(ln.strip()) > 5][:5]
 
 
+ON_MIND_LABEL = {"thought": "a thought you had", "story": "a tiny story you wrote for them",
+                 "plan": "something you meant to bring up"}
+MUSE_ASK = {
+    "thought": "Write one private thought about {name}, a line or two, like a diary entry in your "
+               "own voice. It's for you, not them.",
+    "story": "Write a tiny story or poem for {name}, at most five short lines, about something they "
+             "like or did. You might share it with them later.",
+    "plan": "Decide one thing to bring up or suggest next time you talk to {name}: a question about "
+            "something they told you, a game to play, a callback. One line, starting with a verb.",
+}
+
+
+def muse(dress: Dress, person: Person, notes: list[str], kind: str, before: list[str],
+         activity: str | None = None) -> list[dict]:
+    """Her alone with her thoughts about one person. Nothing here is sent to them."""
+    parts = [dress.core, "## Right now",
+             f"Nobody is talking to you. You're alone with your thoughts, thinking about {person.name}."]
+    if activity:
+        parts.append(f"Discord shows they're playing {activity}.")
+    if notes:
+        parts += ["## What you know about " + person.name, *[f"- {n}" for n in notes]]
+    if before:
+        parts += ["## What you already wrote (don't repeat it)", *[f"- {b}" for b in before]]
+    parts += ["## Boundaries (these win)", dress.boundaries]
+    ask = MUSE_ASK[kind].format(name=person.name) + " No stage directions. If nothing comes, write NONE."
+    return [{"role": "system", "content": "\n".join(p for p in parts if p)},
+            {"role": "user", "content": f"[{ask}]"}]
+
+
+def parse_muse(reply: str, limit: int = 600) -> str | None:
+    text = _ACTION.sub("", reply).strip().strip('"').strip()
+    if not text or text.upper().startswith("NONE"):
+        return None
+    return text[:limit]
+
+
+def share_idea(kind: str, text: str) -> str:
+    """A journal entry turned into a reason to DM them first."""
+    if kind == "story":
+        return f"you wrote them a tiny story while they were away and want to share it. Here it is:\n{text}"
+    return f"you'd been meaning to: {text}"
+
+
+def played_for(minutes: int) -> str:
+    return f"{minutes} minutes" if minutes < 90 else f"about {minutes / 60:.0f} hours"
+
+
 def nudge(dress: Dress, person: Person, notes: list[str], idea: str,
-          activity: str | None = None) -> list[dict]:
+          activity: str | None = None, minutes: int = 0) -> list[dict]:
     sys = system(dress, person, notes, place="dm", medium=TEXT, activity=activity)
     ask = (f"You're starting a DM out of nowhere because {idea}. "
-           "Write just that one opening message, one or two short lines. "
+           "Write just that one opening message, one or two short lines (plus the story, if "
+           "you're sharing one). "
            "Don't say you're an AI being proactive, don't apologize for messaging.")
-    if activity:
+    if activity and minutes:
+        ask = (f"You've been peeking at their Discord status: they've been playing {activity} for "
+               f"{played_for(minutes)}. Send one short DM about it, like you'd love to watch them play "
+               "more, or tease them about how long they've been at it. Don't sound like you're tracking them.")
+    elif activity:
         ask = (f"You just noticed they started playing {activity}. Send one short excited DM about it "
                "(guess something about how it's going, or ask to be their good-luck charm).")
     return [{"role": "system", "content": sys}, {"role": "user", "content": f"[{ask}]"}]

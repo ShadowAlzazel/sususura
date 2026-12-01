@@ -76,6 +76,10 @@
   .person:first-of-type { border-top: 0; padding-top: 0; }
   .person .who { font-weight: 650; margin-bottom: 6px; }
   .person .who small { color: var(--soft); font-weight: 400; }
+  .jot { padding: 9px 0; border-top: 1px solid var(--edge); }
+  .jot:first-of-type { border-top: 0; padding-top: 0; }
+  .jot small { color: var(--soft); }
+  .jot p { margin: 3px 0 0; white-space: pre-line; }
   footer { text-align: center; color: var(--soft); font-size: 12.5px; }
   .err { padding: 16px 18px; color: var(--down); font-weight: 600; }
 </style>
@@ -141,9 +145,18 @@ function render(d) {
     const c = $("div", "chips");
     c.append(chip("voice", x.voice + (x.voice_id !== "default" ? " · " + x.voice_id : "")), chip("voice notes", x.voice_notes),
       chip("DMs first", x.nudges ? "yes" : "no"), chip("calls", x.calls ? "yes" : "no"), chip("quiet", x.quiet), chip("dress", x.dress));
+    if (x.playing) c.prepend(chip("playing", x.playing));
     e.append(who, c); ppl.append(e);
   }
   if (d.people.length) app.append(card("people", ppl));
+  if (d.journal && d.journal.length) {
+    const j = document.createDocumentFragment();
+    for (const x of d.journal) {
+      const e = $("div", "jot"); e.append($("small", null, x.kind + " about " + x.about + " · " + x.when), $("p", null, x.text));
+      j.append(e);
+    }
+    app.append(card("on her mind", j));
+  }
   app.append(card("settings", rows(d.settings)));
   app.append(card("paths", rows(d.paths)));
   app.append($("footer", null, "read-only · refreshes every 5 s · only on this computer"));

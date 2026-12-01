@@ -57,6 +57,10 @@ class Config:
 
     # nudges (turns she starts herself)
     nudge_every_s: int = 600               # how often she considers it
+    # idle life (kitten/idle.py)
+    idle_every_s: int = 45                 # how often she looks around (jittered 30-60 s)
+    muse_every_min: float = 20             # at least this long between thoughts (brain calls)
+    muse_per_day: int = 24                 # brain calls a day for thinking; 0 = off
     nudge_min_gap_h: float = 6.0
     nudge_max_per_day: int = 3
 
@@ -98,6 +102,9 @@ class Config:
             partial_ms=int(e("PARTIAL_MS", "200")),
             hangup_after_s=int(e("HANGUP_AFTER_S", "60")),
             nudge_every_s=int(e("NUDGE_EVERY_S", "600")),
+            idle_every_s=int(e("IDLE_EVERY_S", "45")),
+            muse_every_min=float(e("MUSE_EVERY_MIN", "20")),
+            muse_per_day=int(e("MUSE_PER_DAY", "24")),
             nudge_min_gap_h=float(e("NUDGE_MIN_GAP_H", "6")),
             nudge_max_per_day=int(e("NUDGE_MAX_PER_DAY", "3")),
             dress_dir=Path(e("DRESS_DIR", "dress")),
