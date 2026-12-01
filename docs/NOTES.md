@@ -130,6 +130,9 @@
   Weights are swapped with `set_gpt_weights`/`set_sovits_weights` only when they change, because a
   swap reloads models (seconds); one lock keeps a swap and its `/tts` together.
   `sovits_swaps_weights_only_when_the_speaker_changes` guards it.
+- `/voice` suggests voice ids from the speaker folders (sovits and amika read the same
+  `.weights/speakers`), so a new folder like `MekaHime_Sakura` shows up without a code change.
+  Caught by `voice_ids_are_suggested_from_the_speaker_folders_so_sakura_shows_up`.
 - Paths sent to api_v2 are absolute, because it resolves them from its own folder.
 - First live run: `/tts` answered 400 because torchaudio 2.9 reads audio only through torchcodec
   (not installed; needs FFmpeg DLLs on Windows). `voice/sovits_launch.py` starts upstream

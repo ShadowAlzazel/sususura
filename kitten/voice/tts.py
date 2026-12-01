@@ -211,10 +211,15 @@ class ElevenLabs(_Http):
         return np.frombuffer(await self._ok(r), dtype="<i2"), self.SR
 
 
+KOKORO_VOICES = ("af_bella", "af_sky", "af_heart", "af_nicole", "jf_alpha", "zf_xiaoxiao",
+                 "af_bella+af_sky", "af_bella+jf_alpha")
+
+
 class Voices:
     """The voice backends this install has, and who gets which."""
 
     def __init__(self, cfg, dress_voices: dict, sovits_ref: dict):
+        self.speakers_dir = getattr(cfg, "speakers_dir", None)
         self.backends: dict[str, Voice] = {}
         if cfg.kokoro_url:
             self.backends["kokoro"] = Kokoro(cfg.kokoro_url)
@@ -234,6 +239,20 @@ class Voices:
         if not name:
             return None, ""
         return self.backends[name], voice_id or self.defaults.get(name, "")
+
+    def suggest(self, backend: str | None, typed: str = "", limit: int = 25) -> list[str]:
+        """voice_id choices for /voice: speaker folders for sovits/amika, a few Kokoro voices."""
+        if backend in ("sovits", "amika"):
+            names = speakers.ids(Path(self.speakers_dir)) if self.speakers_dir else []
+        elif backend == "kokoro":
+            names = list(KOKORO_VOICES)
+        else:
+            names = []
+        default = self.defaults.get(backend or "", "")
+        if default and default not in names:
+            names.insert(0, default)
+        typed = typed.strip().lower()
+        return [n for n in names if typed in n.lower()][:limit]
 
     async def close(self) -> None:
         for v in self.backends.values():

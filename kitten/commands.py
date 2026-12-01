@@ -161,6 +161,11 @@ def build_tree(bot) -> app_commands.CommandTree:
             bot.phone.call.mouth.use(*bot.voices.pick(backend, voice_id))
         await i.response.send_message(f"okayy, {backend} voice it is 🎀", ephemeral=True)
 
+    @voice.autocomplete("voice_id")
+    async def voice_ids(i: discord.Interaction, current: str):
+        backend = getattr(i.namespace, "backend", None)
+        return [app_commands.Choice(name=v, value=v) for v in bot.voices.suggest(backend, current)]
+
     @tree.command(description="Let her DM you first sometimes, and when not to")
     @app_commands.describe(nudges="She can DM you first", calls="She can offer to call you",
                            voice_notes="In DMs, she sometimes (or always) answers with a voice message",
