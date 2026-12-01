@@ -10,6 +10,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +40,34 @@ for pkg in ("averaged_perceptron_tagger_eng", "cmudict"):
     nltk.download(pkg, quiet=True)
 print("models ok")
 """
+
+
+STALE_LOCK_S = 3 * 3600
+
+
+def take_lock(lock: Path) -> bool:
+    """One install at a time: two pips in one venv lock each other's files (WinError 32)."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    if lock.exists() and time.time() - lock.stat().st_mtime > STALE_LOCK_S:
+        lock.unlink(missing_ok=True)                  # left behind by a crashed run
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    os.write(fd, str(os.getpid()).encode())
+    os.close(fd)
+    return True
+
+
+def run(cmd: list[str], cwd: Path | None, retries: int = 1, wait: float = 10.0) -> bool:
+    """Run a step; retry once, since antivirus can hold a fresh file for a moment."""
+    for attempt in range(retries + 1):
+        if subprocess.call(cmd, cwd=cwd) == 0:
+            return True
+        if attempt < retries:
+            print(f"     failed; trying again in {wait:.0f} s")
+            time.sleep(wait)
+    return False
 
 
 def default_python() -> list[str]:
@@ -86,19 +115,26 @@ def main(argv: list[str] | None = None) -> int:
     device = "cpu" if args.cpu else "cu128"
 
     todo = steps(engine, device, python)
-    for i, (what, cmd, cwd) in enumerate(todo, 1):
-        print(f"[{i}/{len(todo)}] {what}")
-        if args.dry_run:
-            print("     " + " ".join(cmd if "-c" not in cmd else cmd[:2] + ["<fetch models>"]))
-            continue
-        if "-r" in cmd and cwd and not (cwd / cmd[cmd.index("-r") + 1]).is_file():
-            print("     (not in this version, skipped)")
-            continue
-        if subprocess.call(cmd, cwd=cwd) != 0:
-            print(f"failed at: {what}. Fix it and run this again; finished steps are quick.")
-            return 1
     if args.dry_run:
+        for i, (what, cmd, _) in enumerate(todo, 1):
+            print(f"[{i}/{len(todo)}] {what}")
+            print("     " + " ".join(cmd if "-c" not in cmd else cmd[:2] + ["<fetch models>"]))
         return 0
+    lock = engine.parent / f".{engine.name}.setup.lock"
+    if not take_lock(lock):
+        print(f"another install is already running ({lock}). Let it finish, then run this again.")
+        return 1
+    try:
+        for i, (what, cmd, cwd) in enumerate(todo, 1):
+            print(f"[{i}/{len(todo)}] {what}")
+            if "-r" in cmd and cwd and not (cwd / cmd[cmd.index("-r") + 1]).is_file():
+                print("     (not in this version, skipped)")
+                continue
+            if not run(cmd, cwd, retries=0 if cmd[0] == "git" else 1):
+                print(f"failed at: {what}. Fix it and run this again; finished steps are quick.")
+                return 1
+    finally:
+        lock.unlink(missing_ok=True)
 
     from dotenv import set_key
     env = ROOT / ".env"
