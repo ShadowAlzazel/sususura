@@ -66,6 +66,7 @@ class Config:
     speakers_dir: Path = Path(".weights/speakers")  # GPT-SoVITS speaker folders (sovits backend)
     weights_dir: Path = Path(".weights")            # base/ holds the zero-shot weights
     dress: str = ""                        # dress name; empty = the only/first one
+    doctor_port: int = 8765                # read-only status page on 127.0.0.1; 0 = off
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -104,6 +105,7 @@ class Config:
             speakers_dir=Path(e("SPEAKERS_DIR", "") or ".weights/speakers"),
             weights_dir=Path(e("WEIGHTS_DIR", "") or ".weights"),
             dress=e("DRESS", ""),
+            doctor_port=int(e("DOCTOR_PORT", "8765") or 0),
         )
 
     def allows(self, user_id: int) -> bool:

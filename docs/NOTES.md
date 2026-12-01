@@ -164,3 +164,15 @@
   amika, which is how that one was found.
 - Every step is safe to repeat. `gpt_sovits_installs_pinned_and_starts_from_its_own_folder`
   checks the pin and that nothing in it names Amika or MekaHime.
+
+## doctor.py
+
+- The owner wanted to *see* what's really running instead of trusting replies. A read-only page
+  at `http://127.0.0.1:8765` (`DOCTOR_PORT`, 0 = off) probes each service live every 5 s and
+  shows voices, people's settings and paths. It uses aiohttp, which discord.py already brings,
+  so no new dependency or service.
+- Bound to 127.0.0.1 only (`doctor_page_is_served_only_on_this_computer`). Tokens and keys show
+  as set/missing, never their value, and no message text is included
+  (`doctor_probes_what_is_really_up_and_never_shows_a_secret`).
+- The page is a static `doctor.html` that renders `/api/status` with `textContent`, so names
+  can't inject HTML. Nothing on it changes anything.

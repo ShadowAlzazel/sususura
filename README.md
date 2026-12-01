@@ -34,6 +34,8 @@ Built from pieces of my other projects:
   quiet hours, a daily cap (3), and a gap (6 h), and won't nudge someone she just talked to.
 - **Remembers.** Every 8 turns she writes down new facts about you. Notes fade after 60 days
   unless they come up again. `/notes` shows them, and `/forget` deletes everything about you.
+- **Doctor page.** While she runs, <http://127.0.0.1:8765> shows what's really up (each
+  service probed live), her voices, everyone's settings and paths. Read-only, this computer only.
 - **Voices per person.** `/voice backend:kokoro voice_id:af_sky`. Each friend picks theirs.
 
 ## Setup
@@ -75,6 +77,7 @@ kitten/
   games.py      pretend-play scenes + rock-paper-scissors
   nudges.py     turns she starts herself, and the rules that hold her back
   bot.py        the Discord surface: DMs, mentions, presence
+  doctor.py     read-only status page on 127.0.0.1:8765 (+ doctor.html)
   commands.py   slash commands and buttons
   voice/
     sink.py     call audio in: DAVE decrypt, opus decode, endpointing

@@ -135,6 +135,9 @@ git pull
 
 ## Where to look
 
+- **Doctor page:** <http://127.0.0.1:8765> while she runs. Every service with a live status dot,
+  her voices, everyone's settings and the paths. Read-only.
+
 - `logs\kitten.log`: Susu (rotates 5 x 5 MB). Look for `voice note to`, `heard`, `barge-in`,
   `ears {...} | dave ...`.
 - `--check`: config, brain, DAVE version, voices, whisper model.
