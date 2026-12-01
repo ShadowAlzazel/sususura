@@ -32,10 +32,11 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Voices
 
-- [ ] **Sakura voice.** `MekaHime/MekaHime_Sakura` on Hugging Face drops into the same Amika
-      server (`/voice backend:amika voice_id:MekaHime_Sakura`). Has its own personal-use
-      license: read it to the owner and get their OK first.
-- [ ] Pick favourite cute voices (Kokoro mixes like `af_bella+jf_alpha`, Amika, Sakura) and make
+- [ ] **Sakura voice.** `MekaHime/MekaHime_Sakura` on Hugging Face. Keep it in OpenAmika and
+      link it into `.weights/speakers/` like Amika (`/voice backend:amika
+      voice_id:MekaHime_Sakura`). Has its own personal-use license: read it to the owner and
+      get their OK first.
+- [ ] Pick favourite cute voices (Kokoro mixes like `af_bella+jf_alpha`, Amika, Sakura, Ireil) and make
       them her default in a new dress version (`susu.v2`). Leave v1 as it is.
 - [ ] More GPT-SoVITS speaker folders (Japanese / Korean references give English with that
       accent). Check each voice's license first.
