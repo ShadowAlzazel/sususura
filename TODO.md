@@ -5,6 +5,12 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Now
 
+- [ ] **Fine-tune Ireil** (later, after zero-shot listening). `.voices/elven-1..3.wav` are one
+      voice style (~7.8 min total, StyleTTS2 synthetic, 48 kHz mono): train on all three.
+      Zero-shot Ireil already runs from `.weights/speakers/Ireil/` (5 refs cut from elven-3).
+      StyleTTS2 terms: tell listeners the voice is synthetic; no ban on training with it.
+- [ ] **YJ needs more audio.** Zero-shot from `cleaned_yj_mini.wav` (38 s, only 2 usable
+      refs), so it's less stable. More clean minutes, then fine-tune.
 - [ ] **Train her own voice.** Fine-tune GPT-SoVITS (the checkout that came with the Amika
       server) on the owner's own audio: a more mature, girly, singer-like tone. Separate
       training venv; result goes in `vendor/tts-engine/Speakers/<id>/` and is picked with
