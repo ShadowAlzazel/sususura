@@ -10,6 +10,8 @@ Reasons and findings live in `docs/NOTES.md`.
       training venv; result goes in `vendor/tts-engine/Speakers/<id>/` and is picked with
       `/voice backend:amika voice_id:<id>`. Never train on Amika/Sakura output (their
       licenses forbid it); check the terms of any tool that made the synthetic data.
+      Training audio goes in `.voices/<voice_name>/*.wav` (gitignored, one speaker per folder).
+      No ElevenLabs output: their use policy bans training on it, private use included.
 
 ## Calls
 
