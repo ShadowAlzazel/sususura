@@ -219,6 +219,36 @@ def a_game_left_alone_for_half_an_hour_ends_itself():
     assert t.get(1) is None
 
 
+@check
+def a_game_scene_reaches_her_prompt_before_the_boundaries():
+    async def go():
+        h = heart("is it a cat?", "warmer!")
+        p = h.meet(1, "sam")
+        h.games.start(10, Game("twenty", secret="a teapot", asked=-1))
+        await h.say_once(p, 10, render.play_opener("twenty"))
+        await h.say_once(p, 10, "is it alive?")
+        first, second = (m[0]["content"] for m in h.brain.asked)
+        assert "a teapot" in first and "question 0 of 20" in first and "question 1 of 20" in second
+        assert first.index("## Game") < first.index("## Boundaries")
+        dress = h.dress_for(p)
+        for g in (Game("pretend", title="Valorant"), Game("wyr"), Game("rps")):
+            assert render.scene(g, dress), g.kind
+        assert "Valorant" in render.scene(Game("pretend", title="Valorant"), dress)
+    asyncio.run(go())
+
+
+@check
+def prompts_and_stage_directions_live_only_in_render():
+    import re
+    cue = re.compile(r'f?"\[[A-Za-z][^"\]]* [^"\]]*\]"')        # "[they just joined the call]"
+    sys_prompt = re.compile(r'"role":\s*"system",\s*"content":\s*f?"')
+    for path in (ROOT / "kitten").rglob("*.py"):
+        if path.name == "render.py":
+            continue
+        src = path.read_text()
+        assert not cue.search(src), f"{path.name}: {cue.search(src).group()}"
+        assert not sys_prompt.search(src), f"{path.name} writes a system prompt"
+
 # ----------------------------------------------------------------- nudges
 
 @check

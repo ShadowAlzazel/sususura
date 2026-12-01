@@ -7,7 +7,8 @@ from typing import Literal
 import discord
 from discord import app_commands
 
-from .games import RPS, SECRET_PROMPT, Game, rps_round
+from . import render
+from .games import RPS, Game, rps_round
 from .voice.call import CallError
 
 logger = logging.getLogger("kitten.commands")
@@ -67,8 +68,7 @@ class RPSView(discord.ui.View):
             await interaction.response.defer()
             person = self.bot.heart.meet(interaction.user.id, interaction.user.display_name)
             reply = await self.bot.heart.say_once(
-                person, self.place,
-                f"[rock-paper-scissors: I threw {throw}, you threw {mine}, so I {result}. React to it.]")
+                person, self.place, render.rps_throw(throw, mine, result))
             await interaction.followup.send(f"*{mine}!*\n{reply}", view=RPSView(self.bot, self.place))
         return press
 
@@ -131,16 +131,16 @@ def build_tree(bot) -> app_commands.CommandTree:
             heart.games.start(place, Game("rps"))
             return await i.followup.send("best of... forever. throw!", view=RPSView(bot, place))
         if game == "20 questions":
-            secret = (await heart.brain.complete(SECRET_PROMPT, temperature=1.0, max_tokens=12)).strip(" .\n")
+            secret = (await heart.brain.complete(render.TWENTY_SECRET, temperature=1.0, max_tokens=12)).strip(" .\n")
             heart.games.start(place, Game("twenty", secret=secret or "a cat", asked=-1))
-            opener = "[Start 20 questions: tell them you've picked something and they can ask yes/no questions.]"
+            opener = render.play_opener("twenty")
         elif game == "would you rather":
             heart.games.start(place, Game("wyr"))
-            opener = "[Start would-you-rather with a fun first question.]"
+            opener = render.play_opener("wyr")
         else:
             what = title or bot.activity_of(i.user.id) or "a cozy co-op game"
             heart.games.start(place, Game("pretend", title=what))
-            opener = f"[You both just started playing {what}. Kick it off in character.]"
+            opener = render.play_opener("pretend", what)
         reply = await heart.say_once(person, place, opener,
                                      server=not isinstance(i.channel, discord.DMChannel))
         await i.followup.send(reply or "ready!")

@@ -29,6 +29,11 @@
 
 - `**bold**` used to be eaten by the `*action*` stripper, so "check **now**" was spoken as
   "check". Bold is unwrapped first. Caught by `speakable_strips_what_a_tts_would_read_out_loud`.
+- Game scenes, `/play` openers, the rock-paper-scissors cue and the call-join cue moved here
+  from `games.py`, `commands.py` and `voice/call.py`. `Game.scene()` still owns the state
+  (idle timer, question count) and asks `render.scene()` for the words.
+  `prompts_and_stage_directions_live_only_in_render` fails if a bracketed cue or a literal
+  system prompt shows up in any other file.
 
 ## bot.py
 

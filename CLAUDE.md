@@ -7,8 +7,7 @@ A small Discord companion. Keep it small. If a change needs a new service, ask f
 - `heart.py` is who she is. It imports nothing from discord. Surfaces (`bot.py`,
   `voice/call.py`) carry messages in and replies out, and only talk to the heart.
 - **Every prompt, format and regex lives in `render.py`.** Not in the bot or the brain.
-  Exception today: game scenes are in `games.py`, and `/play` openers are in `commands.py`.
-  Moving them into `render.py` is a good first cleanup.
+  Game scenes, `/play` openers and `[stage directions]` too. A check enforces it.
 - The brain thinks; it does not format. `<think>` text never reaches a reply or memory.
 - A dress (`dress/<name>.v<N>.toml`) is versioned. Never edit a version people are pinned to
   in a way that changes who she is to them. Add `v<N+1>` instead.
