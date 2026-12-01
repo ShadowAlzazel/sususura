@@ -867,6 +867,7 @@ def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
         assert setup_sovits.main(["--dry-run", "--dir", str(engine / "gsv")]) == 0
     text = out.getvalue()
     assert setup_sovits.COMMIT in text and "github.com/RVC-Boss/GPT-SoVITS" in text
+    assert "resampy==0.4.3" in text, "upstream forgets resampy; /tts 400'd without it on the PC"
     assert "mekahime" not in text.lower() and "amika" not in text.lower(), "ships without Amika"
     keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
     assert {"SOVITS_URL", "SOVITS_ENGINE_DIR"} <= keys
