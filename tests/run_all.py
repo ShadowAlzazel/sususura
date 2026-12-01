@@ -845,7 +845,8 @@ def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     from kitten.start import resolve_paths, sovits_server_cmd
     engine = Path(tempfile.mkdtemp(prefix="kitten-engine-"))
     cmd = sovits_server_cmd(engine, 9880)
-    assert cmd[1:5] == ["api_v2.py", "-a", "127.0.0.1", "-p"] and ".venv" in cmd[0]
+    assert cmd[1].endswith("sovits_launch.py") and cmd[2:5] == ["-a", "127.0.0.1", "-p"]
+    assert ".venv" in cmd[0]
     assert resolve_paths({}, engine)["SOVITS_ENGINE_DIR"] == engine / ".weights/engine"
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -855,6 +856,35 @@ def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     assert "mekahime" not in text.lower() and "amika" not in text.lower(), "ships without Amika"
     keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
     assert {"SOVITS_URL", "SOVITS_ENGINE_DIR"} <= keys
+
+
+@check
+def sovits_reads_reference_clips_without_torchcodec():
+    import importlib.util
+    import types
+    spec = importlib.util.spec_from_file_location("sovits_launch", ROOT / "kitten/voice/sovits_launch.py")
+    launch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launch)
+    src = launch.__loader__.get_source("sovits_launch")
+    assert "import kitten" not in src and "from kitten" not in src, "runs in the engine's venv"
+    clip = np.array([[0.0, 0.5], [0.25, -0.5], [0.5, 0.0]], dtype=np.float32)   # frames x channels
+    sf = types.SimpleNamespace(read=lambda uri, start, frames, dtype, always_2d: (clip, 32000))
+    torch = types.SimpleNamespace(from_numpy=lambda a: a)
+    wav, sr = launch.soundfile_load(sf, torch)("ref.wav")
+    assert sr == 32000 and wav.shape == (2, 3), "torchaudio shape is channels x frames"
+    assert wav[0].tolist() == [0.0, 0.25, 0.5]
+    fakes = {"torchaudio": types.ModuleType("torchaudio"), "soundfile": sf, "torch": torch}
+    saved = {k: sys.modules.get(k) for k in [*fakes, "torchcodec"]}
+    try:
+        sys.modules.update(fakes)
+        sys.modules["torchcodec"] = None                    # import fails, like on the PC
+        assert launch.patch_torchaudio() and callable(sys.modules["torchaudio"].load)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
 
 
 @check
