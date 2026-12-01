@@ -5,14 +5,13 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Now
 
-- [ ] **Train her own voice.** Fine-tune GPT-SoVITS (the checkout that came with the Amika
-      server) on the owner's own audio: a more mature, girly, singer-like tone. Separate
-      training venv; result goes in `vendor/tts-engine/Speakers/<id>/` and is picked with
-      `/voice backend:amika voice_id:<id>`. Never train on Amika/Sakura output (their
-      licenses forbid it); check the terms of any tool that made the synthetic data.
-      Training audio goes in `.voices/<voice_name>/*.wav` (gitignored, one speaker per folder).
-      No ElevenLabs output: their use policy bans training on it, private use included.
-      Base and trained GPT-SoVITS weights live in `.weights/` (gitignored), not in OpenAmika.
+- [ ] **Fine-tune Ireil** (when the owner says go). Zero-shot Ireil and YJ already work from
+      `.weights/speakers/`. `.voices/elven-1..3.wav` are one voice style (~7.8 min, StyleTTS2,
+      fine to train on). Needs a separate GPT-SoVITS training install (5-10 GB, own venv,
+      owner's OK). Train s2 + s1 from `.weights/base/`, put the result in
+      `.weights/speakers/Ireil/`. Never train on Amika/Sakura or ElevenLabs output.
+- [ ] **YJ needs more audio.** Only 38 s (2 usable clips), so it wobbles. More clean minutes
+      of the same voice, then fine-tune like Ireil.
 - [ ] **Ship without Amika.** Run GPT-SoVITS (MIT) from `.weights/` directly, so a shipped
       Susu doesn't depend on the OpenAmika server or MekaHime's license.
 
