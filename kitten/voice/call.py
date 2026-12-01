@@ -137,6 +137,7 @@ class Phone:
     async def _barge_in(self, speaker: Speaker) -> None:
         call = self.call
         if call and call.mouth.speaking:
+            logger.info("barge-in: %s started talking, she stops", speaker.name)
             if call.gen and not call.gen.done():
                 call.gen.cancel()
             call.mouth.stop()

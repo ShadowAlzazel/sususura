@@ -69,8 +69,14 @@ class Mouth:
             if not self.vc or not self.vc.is_connected():
                 continue
             done = asyncio.Event()
-            source = discord.PCMAudio(io.BytesIO(whole_frames(to_discord(pcm, sr))))
-            self.vc.play(source, after=lambda _e: loop.call_soon_threadsafe(done.set))
+            audio = whole_frames(to_discord(pcm, sr))
+            logger.info("playing %.1fs", len(audio) / FRAME * 0.02)
+
+            def after(err, done=done):
+                if err:
+                    logger.warning("playback failed: %s", err)
+                loop.call_soon_threadsafe(done.set)
+            self.vc.play(discord.PCMAudio(io.BytesIO(audio)), after=after)
             await done.wait()
 
     async def close(self) -> None:

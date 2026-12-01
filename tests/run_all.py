@@ -390,6 +390,44 @@ def dave_frames_are_opened_dropped_or_passed_through():
     assert sinkmod.dave_session(VC()) is None, "no protocol version means no E2EE on this call"
 
 
+
+@check
+def the_sink_counts_where_call_audio_stops():
+    class Sess:
+        ready, status, epoch = True, 1, 3
+        def decrypt(self, uid, mt, data):
+            raise ValueError("no key for this user")
+        def can_passthrough(self, uid):
+            return False
+        def get_user_ids(self):
+            return [1, 2]
+    class Conn:
+        dave_protocol_version = 1
+        dave_session = Sess()
+    class VC:
+        _connection = Conn()
+    class Data:
+        def __init__(self, opus):
+            self.opus = opus
+    class User:
+        bot = False
+        def __init__(self, uid):
+            self.id = uid
+    cfg = Config()
+    sink = sinkmod.CallSink(vc=VC(), ear=None, cfg=cfg, listen_to={7},
+                            on_utterance=None, loop=asyncio.new_event_loop())
+    sink.write(None, Data(b"x"))
+    sink.write(User(8), Data(b"x"))
+    sink.write(User(7), Data(sinkmod.OPUS_SILENCE))
+    sink.write(User(7), Data(b"secret"))
+    assert dict(sink.stats) == {"packets": 4, "no_user": 1, "not_listened": 1,
+                                "silence": 1, "dave_dropped": 1}, dict(sink.stats)
+    assert sink.report(100.0) and not sink.report(101.0) and not sink.report(200.0)
+    assert sinkmod.describe_dave(VC()) == "protocol=1 ready=True status=1 epoch=3 users=2"
+    Sess.ready = False                     # E2EE call, session not ready: still ciphertext
+    sink.write(User(7), Data(b"secret"))
+    assert sink.stats["dave_not_ready"] == 1, "encrypted frames must not reach the decoder"
+
 @check
 def voices_only_offer_what_is_configured_and_fall_back_to_the_default():
     v = Voices(Config(kokoro_url="http://k/v1", default_voice="amika"), {"kokoro": "af_bella"}, {})
