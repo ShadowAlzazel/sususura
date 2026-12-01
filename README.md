@@ -38,6 +38,8 @@ Built from pieces of my other projects:
 
 ## Setup
 
+On Windows with the GPT-SoVITS voices, follow [docs/RUNNING.md](docs/RUNNING.md) step by step.
+
 1. **Discord app.** Create one at <https://discord.com/developers/applications>. Under Bot, copy
    the token. Turn on *Presence* and *Server Members* intents only if you want `PRESENCE=true`.
    She doesn't need *Message Content*: DMs and @mentions are readable without it.
