@@ -47,6 +47,22 @@
 - `ANTHROPIC_KEY` is read as well as `ANTHROPIC_API_KEY`, since that's the name the first
   live `.env` used.
 
+## voice/note.py
+
+- Voice notes are real Discord voice messages: an Ogg Opus upload with flag `1 << 13`,
+  `duration_secs` and a base64 `waveform` on the attachment, and no text. discord.py's
+  `File` can't carry those fields, so `bot.send_note` posts the multipart form itself.
+- Encoded here with discord.py's own libopus `Encoder` and a small Ogg muxer, so no ffmpeg
+  (not on Windows by default) and it works with every voice backend. Pages are cut before
+  255 lacing segments, the last granule is pre-skip + the real length, and the CRC is Ogg's
+  (poly 0x04C11DB7, no reflection). Caught by
+  `a_voice_note_is_an_ogg_opus_file_that_decodes_to_the_same_length`.
+- DMs only, per person in `/settings voice_notes` (off by default; sometimes = 30%).
+  A nudge can be a voice note, but the nudge rules are unchanged.
+- A note is written with the dress's `text_style` plus a "short voice message" line from
+  `render.system`, not `voice_style`: v1's voice_style says "on a voice call".
+- If synthesis or the upload fails, she texts the same reply instead.
+
 ## voice/mouth.py
 
 - `discord.PCMAudio` returns `b""` for a last frame shorter than 20 ms, which ends playback

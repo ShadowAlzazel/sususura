@@ -9,6 +9,7 @@ from discord import app_commands
 
 from . import render
 from .games import RPS, Game, rps_round
+from .voice import note as voice_note
 from .voice.call import CallError
 
 logger = logging.getLogger("kitten.commands")
@@ -162,9 +163,11 @@ def build_tree(bot) -> app_commands.CommandTree:
 
     @tree.command(description="Let her DM you first sometimes, and when not to")
     @app_commands.describe(nudges="She can DM you first", calls="She can offer to call you",
+                           voice_notes="In DMs, she sometimes (or always) answers with a voice message",
                            quiet_from="Local hour she goes quiet (0-23)", quiet_to="Local hour she may talk again",
                            utc_offset="Your hours from UTC, e.g. -8")
     async def settings(i: discord.Interaction, nudges: bool | None = None, calls: bool | None = None,
+                       voice_notes: Literal["off", "sometimes", "always"] | None = None,
                        quiet_from: app_commands.Range[int, 0, 23] | None = None,
                        quiet_to: app_commands.Range[int, 0, 23] | None = None,
                        utc_offset: app_commands.Range[int, -12, 14] | None = None):
@@ -173,11 +176,14 @@ def build_tree(bot) -> app_commands.CommandTree:
         me(i)
         changes = {k: v for k, v in {"nudges": nudges, "calls": calls, "quiet_from": quiet_from,
                                      "quiet_to": quiet_to, "tz_offset": utc_offset}.items() if v is not None}
+        if voice_notes is not None:
+            changes["voice_notes"] = voice_note.SETTING[voice_notes]
         if changes:
             heart.memory.set(i.user.id, **{k: int(v) for k, v in changes.items()})
         p = heart.memory.person(i.user.id)
         await i.response.send_message(
-            f"DM you first: **{'yes' if p.nudges else 'no'}** · offer calls: **{'yes' if p.calls else 'no'}**\n"
+            f"DM you first: **{'yes' if p.nudges else 'no'}** · offer calls: **{'yes' if p.calls else 'no'}**"
+            f" · voice notes: **{('off', 'sometimes', 'always')[p.voice_notes]}**\n"
             f"quiet {p.quiet_from}:00–{p.quiet_to}:00 (UTC{p.tz_offset:+d}) · voice: {p.voice or bot.voices.default or 'none'}",
             ephemeral=True)
 

@@ -13,7 +13,8 @@ from .memory import Person
 if TYPE_CHECKING:
     from .games import Game
 
-TEXT, VOICE = "text", "voice"
+TEXT, VOICE, NOTE = "text", "voice", "note"     # NOTE = a voice message in DMs
+SPOKEN = (VOICE, NOTE)
 DISCORD_LIMIT = 2000
 
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
@@ -32,11 +33,13 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
     local = datetime.fromtimestamp(now + person.tz_offset * 3600, tz=timezone.utc)
     parts = [
         dress.core,
-        dress.voice_style if medium == VOICE else dress.text_style,
+        dress.voice_style if medium == VOICE else dress.text_style,     # a dress's voice_style is about calls
         "## Right now",
         f"You're talking with {person.name} "
         + ("in a private DM." if place == "dm" else "in a server channel; others may read along.")
-        + (" You're on a voice call with them." if medium == VOICE else ""),
+        + (" You're on a voice call with them." if medium == VOICE else "")
+        + (" You're answering with a short voice message they'll play later: one or two "
+           "spoken sentences, nothing that only works as text." if medium == NOTE else ""),
         f"It's {local:%A} around {local.hour % 12 or 12} {local:%p} for them.",
     ]
     if activity:

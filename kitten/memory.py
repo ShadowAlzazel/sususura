@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS people (
     voice_id     TEXT,                    -- voice within that backend
     nudges       INTEGER NOT NULL DEFAULT 0,
     calls        INTEGER NOT NULL DEFAULT 0,  -- may she offer calls on her own?
+    voice_notes  INTEGER NOT NULL DEFAULT 0,  -- 0 off, 1 sometimes, 2 always (DMs only)
     quiet_from   INTEGER NOT NULL DEFAULT 23, -- local hour
     quiet_to     INTEGER NOT NULL DEFAULT 9,
     tz_offset    INTEGER NOT NULL DEFAULT 0,  -- hours from UTC
@@ -55,6 +56,7 @@ class Person:
     voice_id: str | None
     nudges: bool
     calls: bool
+    voice_notes: int
     quiet_from: int
     quiet_to: int
     tz_offset: int
@@ -78,6 +80,14 @@ class Memory:
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        self._add_missing_columns()
+
+    def _add_missing_columns(self) -> None:
+        """Older kitten.db files predate some columns. Add them; never drop anything."""
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(people)")}
+        if "voice_notes" not in have:
+            self.db.execute("ALTER TABLE people ADD COLUMN voice_notes INTEGER NOT NULL DEFAULT 0")
+            self.db.commit()
 
     # ---------------------------------------------------------------- people
 
@@ -94,7 +104,7 @@ class Memory:
         return Person(**{k: row[k] for k in row.keys()} | {
             "nudges": bool(row["nudges"]), "calls": bool(row["calls"])})
 
-    _SETTABLE = {"name", "dress", "voice", "voice_id", "nudges", "calls", "quiet_from",
+    _SETTABLE = {"name", "dress", "voice", "voice_id", "nudges", "calls", "voice_notes", "quiet_from",
                  "quiet_to", "tz_offset", "last_seen", "last_nudge", "dm_channel"}
 
     def set(self, user_id: int, **fields) -> None:

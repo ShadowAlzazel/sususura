@@ -5,9 +5,8 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Now
 
-- [ ] **Voice notes in DMs.** She sends real Discord voice messages (waveform bubble), in her
-      `/voice` voice, for when you can't be on a call. Opt-in per person in `/settings`.
-      Nudges can be voice notes too, under the same quiet hours, cap and gap.
+- [ ] **Voice notes in DMs: test live.** Built (`/settings voice_notes:sometimes|always`,
+      `kitten/voice/note.py`). Check one arrives as a playable voice message with a waveform.
 - [ ] **Amika voice.** OpenAmika's GPT-SoVITS server (`vendor/tts-engine`) installing on the
       owner's PC. Then `AMIKA_URL=http://127.0.0.1:8002` in `.env`, restart, try
       `/voice backend:amika`. License accepted 2026-12-01 (personal use, 18+, credit MekaHime).
@@ -18,6 +17,10 @@ Reasons and findings live in `docs/NOTES.md`.
       clip because sound from the caller (likely Discord's entrance sound) counts as talking.
       Fix: ignore the first 1-2 s after they join, and/or need ~300 ms of real speech
       before she stops.
+- [ ] Confirm a full round trip on a call: a `heard <name>: ...` line in `logs/kitten.log`
+      and her answer audible.
+- [ ] Watch for the gateway stall seen on the first call ("stopped responding to the
+      gateway"). The PC's watchdog logs a stack if it happens again.
 - [ ] **One-on-one calls.** Bots can't place or join DM calls, so a call is a private
       2-person room in her home server. Make that feel like a 1:1 call (pipe it later).
 - [ ] Lift the `davey<0.2` pin once discord.py runs DAVE transitions itself.

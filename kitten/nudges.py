@@ -40,8 +40,13 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None) -> bool
         if person.calls and not activity and random.random() < 0.25 and not bot.phone.busy:
             from .commands import CallMeView
             view = CallMeView(bot)
-        await bot.send_texts(dm, text, view=view)
-        heart.memory.say(dm.id, user_id, "assistant", text)
+        from . import render
+        from .voice.note import wants_note
+        as_note = view is None and bool(bot.voices.backends) and wants_note(person)
+        if not (as_note and await bot.send_note(dm, person, text)):
+            as_note = False
+            await bot.send_texts(dm, text, view=view)
+        heart.memory.say(dm.id, user_id, "assistant", text, render.NOTE if as_note else render.TEXT)
         heart.memory.nudged(user_id)
         logger.info("nudged %s%s", person.name, f" about {activity}" if activity else "")
         return True

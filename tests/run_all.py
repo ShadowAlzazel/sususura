@@ -521,6 +521,173 @@ def the_discord_surface_builds_without_connecting():
     asyncio.run(go())
 
 
+
+# ------------------------------------------------------------- voice notes
+
+def _ogg_pages(data: bytes):
+    import struct
+    from kitten.voice.note import ogg_crc
+    i = 0
+    while i < len(data):
+        assert data[i:i + 4] == b"OggS", f"no capture pattern at {i}"
+        flags, granule, _serial, seq, crc, nseg = struct.unpack_from("<BqIIIB", data, i + 5)
+        lacing = data[i + 27:i + 27 + nseg]
+        end = i + 27 + nseg + sum(lacing)
+        page = bytearray(data[i:end])
+        page[22:26] = b"\0\0\0\0"
+        assert ogg_crc(bytes(page)) == crc, f"bad CRC on page {seq}"
+        packets, cur, body = [], b"", data[i + 27 + nseg:end]
+        for n in lacing:
+            cur, body = cur + body[:n], body[n:]
+            if n < 255:
+                packets.append(cur)
+                cur = b""
+        yield flags, granule, seq, packets
+        i = end
+
+
+@check
+def a_voice_note_is_an_ogg_opus_file_that_decodes_to_the_same_length():
+    import struct
+    from discord.opus import Decoder
+    from kitten.voice import note
+    t = np.arange(int(2.3 * 24_000)) / 24_000
+    pcm = (np.sin(2 * np.pi * 330 * t) * 9000).astype("<i2")
+    vn = note.make(pcm, 24_000)
+    pages = list(_ogg_pages(vn.ogg))
+    assert pages[0][0] & 2 and pages[-1][0] & 4, "first page BOS, last page EOS"
+    assert [p[2] for p in pages] == list(range(len(pages))), "page numbers run in order"
+    head = pages[0][3][0]
+    assert head[:8] == b"OpusHead" and struct.unpack_from("<BBHI", head, 8) == (1, 2, note.PRE_SKIP, 48_000)
+    assert pages[1][3][0].startswith(b"OpusTags")
+    from kitten.voice.tts import to_discord
+    samples = len(to_discord(pcm, 24_000)) // 4
+    assert pages[-1][1] == note.PRE_SKIP + samples, "last granule = pre-skip + real length"
+    dec, decoded = Decoder(), 0
+    for _f, _g, _s, packets in pages[2:]:
+        for pkt in packets:
+            decoded += len(dec.decode(pkt, fec=False)) // 4
+    assert decoded == -(-samples // 960) * 960, (decoded, samples)
+    assert abs(vn.seconds - samples / 48_000) < 1e-6 and 0 < len(vn.waveform) <= 256
+
+
+@check
+def a_voice_note_waveform_follows_loudness():
+    from kitten.voice import note
+    quiet_then_loud = np.repeat(np.concatenate([np.full(4800, 300), np.full(4800, 30000)]), 2)
+    w = note.waveform(quiet_then_loud.astype("<i2").tobytes(), points=4)
+    assert len(w) == 4 and w[0] < 10 and w[-1] > 200, list(w)
+
+
+@check
+def a_voice_note_uploads_flagged_as_a_voice_message_with_no_text():
+    import base64
+    import json
+    from kitten.voice.note import VoiceNote, upload_form
+    form = upload_form(VoiceNote(b"OggS...", 3.14159, bytes([0, 128, 255])))
+    payload = json.loads(form[0]["value"])
+    assert payload["flags"] == 1 << 13 and "content" not in payload
+    att = payload["attachments"][0]
+    assert att["duration_secs"] == 3.14 and base64.b64decode(att["waveform"]) == bytes([0, 128, 255])
+    assert form[1]["name"] == "files[0]" and form[1]["content_type"] == "audio/ogg"
+    assert form[1]["filename"] == att["filename"] == "voice-message.ogg"
+
+
+@check
+def voice_notes_are_off_unless_they_pick_sometimes_or_always():
+    import random
+    from kitten.voice.note import wants_note
+    m = Memory(":memory:")
+    p = m.person(1, "sam")
+    assert p.voice_notes == 0 and not any(wants_note(p) for _ in range(50))
+    m.set(1, voice_notes=2)
+    assert all(wants_note(m.person(1)) for _ in range(20))
+    m.set(1, voice_notes=1)
+    rng = random.Random(4)
+    hits = sum(wants_note(m.person(1), rng) for _ in range(400))
+    assert 80 < hits < 160, hits
+
+
+@check
+def an_old_kitten_db_gains_voice_notes_without_losing_anyone():
+    import sqlite3
+    import tempfile
+    path = Path(tempfile.mkdtemp(prefix="kitten-db-")) / "kitten.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE people (user_id INTEGER PRIMARY KEY, name TEXT NOT NULL, dress INTEGER,"
+                " voice TEXT, voice_id TEXT, nudges INTEGER NOT NULL DEFAULT 0,"
+                " calls INTEGER NOT NULL DEFAULT 0, quiet_from INTEGER NOT NULL DEFAULT 23,"
+                " quiet_to INTEGER NOT NULL DEFAULT 9, tz_offset INTEGER NOT NULL DEFAULT 0,"
+                " last_seen REAL NOT NULL DEFAULT 0, last_nudge REAL NOT NULL DEFAULT 0, dm_channel INTEGER)")
+    old.execute("INSERT INTO people(user_id, name, nudges) VALUES (7, 'sam', 1)")
+    old.commit()
+    old.close()
+    m = Memory(path)
+    p = m.person(7)
+    assert p.name == "sam" and p.nudges and p.voice_notes == 0
+    m.set(7, voice_notes=1)
+    assert Memory(path).person(7).voice_notes == 1
+
+
+@check
+def a_voice_note_reply_is_written_to_be_spoken_not_as_a_call():
+    h = heart()
+    p = h.meet(1, "sam")
+    d = h.dress_for(p)
+    sys = render.system(d, p, [], place="dm", medium=render.NOTE)
+    assert "voice message" in sys and "voice call" not in sys
+    assert d.text_style in sys and d.voice_style not in sys, "v1's voice_style says 'on a voice call'"
+
+
+@check
+def a_failed_voice_note_falls_back_to_text_and_a_good_one_posts_a_voice_message():
+    from kitten.bot import Kitten
+    from kitten.voice.ear import Ear
+    cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2)
+
+    class Voice:
+        name = "fake"
+        def __init__(self, ok):
+            self.ok = ok
+        async def speak(self, text, vid):
+            if not self.ok:
+                raise RuntimeError("tts down")
+            return np.full(4800, 1000, dtype="<i2"), 24_000
+
+    class Voices:
+        def __init__(self, ok):
+            self.v = Voice(ok)
+            self.backends = {"fake": self.v}
+        def pick(self, backend, vid):
+            return self.v, ""
+
+    class Typing:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+
+    class Channel:
+        id = 55
+        def typing(self):
+            return Typing()
+
+    async def go():
+        bot = Kitten(cfg, heart(), Voices(True), Ear("http://e/v1", "m"))
+        sent = []
+        async def request(route, **kw):
+            sent.append((route.path, kw["form"]))
+        bot.http.request = request
+        person = bot.heart.meet(1, "sam")
+        assert await bot.send_note(Channel(), person, "hiii **you** :3")
+        assert sent and sent[0][0] == "/channels/{channel_id}/messages"
+        assert not await bot.send_note(Channel(), person, "*purrs*"), "nothing to say out loud"
+        bot.voices = Voices(False)
+        assert not await bot.send_note(Channel(), person, "hiii"), "tts failure means text instead"
+        assert len(sent) == 1
+        await bot.close()
+    asyncio.run(go())
+
 @check
 def call_rooms_get_a_safe_readable_name():
     from kitten.voice.call import room_name

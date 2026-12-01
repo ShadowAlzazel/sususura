@@ -50,7 +50,7 @@ class Heart:
         self.memory.say(place, person.user_id, "user", said, medium)
         whole = ""
         try:
-            async for piece in self.brain.stream(messages, max_tokens=120 if medium == render.VOICE else 300):
+            async for piece in self.brain.stream(messages, max_tokens=120 if medium in render.SPOKEN else 300):
                 whole += piece
                 yield piece
         finally:
