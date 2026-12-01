@@ -75,6 +75,17 @@ def dave_session(vc):
     return sess if getattr(sess, "ready", False) else None
 
 
+def davey_problem(version: str | None) -> str:
+    """'' when this davey works with discord.py 2.7, else what to do about it."""
+    if version is None:
+        return "pip install 'davey>=0.1.4,<0.2'  (calls fail without it since Mar 2026)"
+    major_minor = tuple(int(x) for x in version.split(".")[:2] if x.isdigit())
+    if major_minor >= (0, 2):
+        return (f"davey {version} never becomes ready under discord.py 2.7 (calls are silent both "
+                "ways): pip install 'davey>=0.1.4,<0.2'")
+    return ""
+
+
 def dave_expected(vc) -> bool:
     """The call is E2EE, whether or not the session is ready yet."""
     conn = getattr(vc, "_connection", None)

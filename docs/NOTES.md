@@ -20,6 +20,15 @@
   - `sink.stats` counts packets by the stage they stop at, and every 5 s while they change
     the log gets an `ears {...} | dave ...` line. `mouth` logs each clip it plays, and
     `call` logs each barge-in. Read those first when a call goes quiet.
+- **Silent both ways = davey 0.2.** Second live call: her ring went green but nobody heard
+  her, and every frame from the caller was `dave_not_ready`. The session sat at
+  `status=active epoch=1 users=2 ready=False`. davey 0.2 split key switching into
+  `prepare_transition` / `execute_transition` after `process_commit` / `process_welcome`;
+  discord.py 2.7.1 was written for 0.1.x and never calls them, so `ready` never turns True,
+  she sends opus without the E2EE layer (clients drop it), and can't decrypt anyone.
+  `requirements.txt` pins `davey<0.2` and `--check` fails on 0.2+. Caught by
+  `davey_0_2_is_refused_because_its_session_never_becomes_ready`. Lift the pin when
+  discord.py calls the transitions itself.
 - `write()` runs on discord.py's voice thread every 20 ms per speaker. It only decrypts,
   decodes and appends. All decisions happen on the 20 ms asyncio tick (from Seraphim).
 - Resampling keeps its remainder, so there's no click at packet boundaries for whisper to
