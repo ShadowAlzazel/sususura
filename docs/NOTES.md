@@ -17,6 +17,19 @@
 - Resampling keeps its remainder, so there's no click at packet boundaries for whisper to
   hear as noise (from Seraphim).
 
+## brain.py
+
+- `BRAIN=anthropic` runs Claude through the Anthropic SDK (`ClaudeBrain`), default
+  `claude-haiku-5-5`. Not through an OpenAI-compatible shim: Haiku 5.5 rejects a non-default
+  `temperature` with a 400, and `Brain` always sends one. `ClaudeBrain` takes the argument and
+  drops it. Caught by `claude_is_never_sent_a_temperature_haiku_rejects_it`.
+- Thinking is off and effort is `low`: she sends one or two lines, and with thinking on the
+  thinking tokens come out of `max_tokens` (120 on calls), which would cut her off.
+- The Messages API wants a user turn first. A DM she opened herself (a nudge) starts with
+  hers, so `for_claude` puts `render.CONVO_OPENS` in front.
+- `ANTHROPIC_KEY` is read as well as `ANTHROPIC_API_KEY`, since that's the name the first
+  live `.env` used.
+
 ## voice/mouth.py
 
 - `discord.PCMAudio` returns `b""` for a last frame shorter than 20 ms, which ends playback
@@ -29,6 +42,14 @@
 
 - `**bold**` used to be eaten by the `*action*` stripper, so "check **now**" was spoken as
   "check". Bold is unwrapped first. Caught by `speakable_strips_what_a_tts_would_read_out_loud`.
+- The hour is written as `hour % 12 or 12`, not `%-I`. `%-I` is glibc-only: on Windows
+  strftime raises, so every reply crashed before reaching the brain. Caught by
+  `the_hour_in_her_prompt_has_no_leading_zero_and_works_on_windows` on the first Windows run.
+- Game scenes, `/play` openers, the rock-paper-scissors cue and the call-join cue moved here
+  from `games.py`, `commands.py` and `voice/call.py`. `Game.scene()` still owns the state
+  (idle timer, question count) and asks `render.scene()` for the words.
+  `prompts_and_stage_directions_live_only_in_render` fails if a bracketed cue or a literal
+  system prompt shows up in any other file.
 
 ## bot.py
 

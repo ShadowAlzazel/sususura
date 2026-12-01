@@ -5,8 +5,13 @@ import re
 import time
 from datetime import datetime, timezone
 
+from typing import TYPE_CHECKING
+
 from .dress import Dress
 from .memory import Person
+
+if TYPE_CHECKING:
+    from .games import Game
 
 TEXT, VOICE = "text", "voice"
 DISCORD_LIMIT = 2000
@@ -32,7 +37,7 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
         f"You're talking with {person.name} "
         + ("in a private DM." if place == "dm" else "in a server channel; others may read along.")
         + (" You're on a voice call with them." if medium == VOICE else ""),
-        f"It's {local:%A} around {local:%-I %p} for them.",
+        f"It's {local:%A} around {local.hour % 12 or 12} {local:%p} for them.",
     ]
     if activity:
         parts.append(f"Discord shows they're currently playing: {activity}.")
@@ -122,3 +127,55 @@ def speakable(text: str) -> str:
 def typing_delay(text: str) -> float:
     """Seconds she 'types' before a message lands. Feels human, never slow."""
     return min(0.6 + len(text) * 0.025, 3.0)
+
+
+# ------------------------------------------------------------------ games
+
+TWENTY_SECRET = [
+    {"role": "system", "content": "Pick one concrete, well-known thing for a game of 20 questions "
+                                  "(an animal, food, object or place). Answer with only its name."},
+    {"role": "user", "content": "pick"},
+]
+
+
+def scene(game: Game, dress: Dress) -> str:
+    """The '## Game' part of her prompt while a game is on."""
+    if game.kind == "pretend":
+        return dress.pretend_play.format(game=game.title)
+    if game.kind == "twenty":
+        return (f"You're playing 20 questions. You secretly picked: {game.secret}. "
+                f"This is about question {game.asked} of 20. Answer their yes/no question honestly "
+                "with yes, no, or sort of, plus a tiny playful line. If they guess it, celebrate "
+                "loudly. Never say the answer unless they give up or pass question 20.")
+    if game.kind == "wyr":
+        return ("You're playing would-you-rather. Answer theirs with a real pick and a silly reason, "
+                "then ask them a new fun one. Keep it wholesome.")
+    if game.kind == "rps":
+        return (f"You're playing rock-paper-scissors with buttons. Score: them {game.score['you']}, "
+                f"you {game.score['me']}. You're a dramatic sore loser and a smug winner.")
+    return ""
+
+
+def play_opener(kind: str, title: str = "") -> str:
+    """What /play hands her as the first turn of a game."""
+    if kind == "twenty":
+        return "[Start 20 questions: tell them you've picked something and they can ask yes/no questions.]"
+    if kind == "wyr":
+        return "[Start would-you-rather with a fun first question.]"
+    return f"[You both just started playing {title}. Kick it off in character.]"
+
+
+def rps_throw(theirs: str, mine: str, result: str) -> str:
+    """One rock-paper-scissors round, from their side, for her to react to."""
+    return f"[rock-paper-scissors: I threw {theirs}, you threw {mine}, so I {result}. React to it.]"
+
+
+# ------------------------------------------------------------------- brain
+
+# The Messages API wants a user turn first. A DM she opened herself starts with hers.
+CONVO_OPENS = "[they opened the chat]"
+
+
+# ------------------------------------------------------------------- calls
+
+JOINED_CALL = "[they just joined the call]"

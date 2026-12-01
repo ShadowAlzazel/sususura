@@ -130,7 +130,7 @@ class Phone:
             if not call.greeted:
                 call.greeted = True
                 await asyncio.sleep(0.8)            # let their audio connect first
-                await self._respond(member.id, member.display_name, "[they just joined the call]")
+                await self._respond(member.id, member.display_name, render.JOINED_CALL)
         elif call.empty_since is None:
             call.empty_since = time.time()
 

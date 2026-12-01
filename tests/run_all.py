@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from kitten import render                                    # noqa: E402
-from kitten.brain import ThinkFilter                         # noqa: E402
+from kitten.brain import ThinkFilter, for_claude, make_brain    # noqa: E402
 from kitten.config import Config                             # noqa: E402
 from kitten.dress import Wardrobe                            # noqa: E402
 from kitten.games import Game, Table, rps_round              # noqa: E402
@@ -67,10 +67,11 @@ def dress_loads_and_pins_people_to_the_version_they_met():
 
 
 @check
-def dress_refuses_a_file_whose_name_and_version_disagree(tmp=Path("/tmp/kitten-dress-test")):
-    tmp.mkdir(exist_ok=True)
-    src = (ROOT / "dress" / "susu.v1.toml").read_text()
-    (tmp / "susu.v2.toml").write_text(src)                     # says version = 1 inside
+def dress_refuses_a_file_whose_name_and_version_disagree():
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="kitten-dress-"))
+    src = (ROOT / "dress" / "susu.v1.toml").read_text(encoding="utf-8")
+    (tmp / "susu.v2.toml").write_text(src, encoding="utf-8")                     # says version = 1 inside
     try:
         Wardrobe(tmp)
     except ValueError:
@@ -107,12 +108,81 @@ def the_system_prompt_carries_boundaries_last_and_voice_style_on_calls():
     assert d.text_style not in voice
 
 
+
+@check
+def the_hour_in_her_prompt_has_no_leading_zero_and_works_on_windows():
+    h = heart()
+    p = h.meet(1, "sam")                                       # tz_offset 0
+    nine_am = 1_700_000_000 - (1_700_000_000 % 86400) + 9 * 3600
+    sys = render.system(h.dress_for(p), p, [], place="dm", medium=render.TEXT, now=nine_am)
+    assert "around 9 AM" in sys, sys
+    assert "%-" not in (ROOT / "kitten" / "render.py").read_text(encoding="utf-8"), "%-I is Linux-only"
+
 @check
 def think_tags_never_reach_her_reply_even_split_across_pieces():
     f = ThinkFilter()
     out = "".join(f.feed(p) for p in ["hi <thi", "nk>secret plan</th", "ink> there", " :3"]) + f.flush()
     assert out == "hi  there :3", repr(out)
 
+
+
+@check
+def claude_gets_one_system_prompt_and_a_user_turn_first():
+    system, msgs = for_claude([
+        {"role": "system", "content": "be susu"},
+        {"role": "assistant", "content": "hiii did u eat"},     # a DM she opened herself
+        {"role": "user", "content": "yes"},
+        {"role": "assistant", "content": ""},
+    ])
+    assert system == "be susu"
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user"], msgs
+    assert msgs[0]["content"] == render.CONVO_OPENS
+
+
+@check
+def brain_anthropic_picks_claude_and_needs_only_its_key():
+    import os
+    cfg = Config(token="x", owner_id=1, home_guild_id=2, brain="anthropic")
+    assert any("ANTHROPIC_API_KEY" in p for p in cfg.problems())
+    cfg.anthropic_key = "k"
+    assert cfg.problems() == [], "BRAIN_MODEL isn't needed for Claude"
+    assert type(make_brain(cfg)).__name__ == "ClaudeBrain"
+    assert make_brain(cfg).model == "claude-haiku-5-5"
+    old = dict(os.environ)
+    try:
+        os.environ.update(BRAIN="anthropic", ANTHROPIC_KEY="k2")
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        assert Config.from_env().anthropic_key == "k2", "the ANTHROPIC_KEY spelling works too"
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+    assert type(make_brain(Config(brain_model="m"))).__name__ == "Brain"
+
+
+@check
+def claude_is_never_sent_a_temperature_haiku_rejects_it():
+    class FakeStream:
+        def __init__(self, kw):
+            FakeStream.kw = kw
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        @property
+        async def text_stream(self):
+            for piece in ("hi <thi", "nk>hmm</think>", " :3"):
+                yield piece
+
+    cfg = Config(brain="anthropic", anthropic_key="k")
+    b = make_brain(cfg)
+    b.client.messages.stream = lambda **kw: FakeStream(kw)
+    out = asyncio.run(b.complete([{"role": "user", "content": "hey"}], temperature=1.0, max_tokens=12))
+    assert out == "hi  :3", repr(out)
+    assert "temperature" not in FakeStream.kw and FakeStream.kw["max_tokens"] == 12
+    assert FakeStream.kw["model"] == "claude-haiku-5-5"
 
 # ----------------------------------------------------------------- memory
 
@@ -218,6 +288,36 @@ def a_game_left_alone_for_half_an_hour_ends_itself():
     g.touched = time.time() - 31 * 60
     assert t.get(1) is None
 
+
+@check
+def a_game_scene_reaches_her_prompt_before_the_boundaries():
+    async def go():
+        h = heart("is it a cat?", "warmer!")
+        p = h.meet(1, "sam")
+        h.games.start(10, Game("twenty", secret="a teapot", asked=-1))
+        await h.say_once(p, 10, render.play_opener("twenty"))
+        await h.say_once(p, 10, "is it alive?")
+        first, second = (m[0]["content"] for m in h.brain.asked)
+        assert "a teapot" in first and "question 0 of 20" in first and "question 1 of 20" in second
+        assert first.index("## Game") < first.index("## Boundaries")
+        dress = h.dress_for(p)
+        for g in (Game("pretend", title="Valorant"), Game("wyr"), Game("rps")):
+            assert render.scene(g, dress), g.kind
+        assert "Valorant" in render.scene(Game("pretend", title="Valorant"), dress)
+    asyncio.run(go())
+
+
+@check
+def prompts_and_stage_directions_live_only_in_render():
+    import re
+    cue = re.compile(r'f?"\[[A-Za-z][^"\]]* [^"\]]*\]"')        # "[they just joined the call]"
+    sys_prompt = re.compile(r'"role":\s*"system",\s*"content":\s*f?"')
+    for path in (ROOT / "kitten").rglob("*.py"):
+        if path.name == "render.py":
+            continue
+        src = path.read_text(encoding="utf-8")
+        assert not cue.search(src), f"{path.name}: {cue.search(src).group()}"
+        assert not sys_prompt.search(src), f"{path.name} writes a system prompt"
 
 # ----------------------------------------------------------------- nudges
 

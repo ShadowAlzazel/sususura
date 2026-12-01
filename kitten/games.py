@@ -1,22 +1,16 @@
-"""Pretend-play. A game is a scene added to her prompt, plus a little state."""
+"""Pretend-play. A game is a scene added to her prompt (written in render.py), plus a little state."""
 from __future__ import annotations
 
 import random
 import time
 from dataclasses import dataclass, field
 
+from . import render
 from .dress import Dress
 
 IDLE_END_S = 30 * 60
 RPS = ("rock", "paper", "scissors")
 BEATS = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
-
-SECRET_PROMPT = [
-    {"role": "system", "content": "Pick one concrete, well-known thing for a game of 20 questions "
-                                  "(an animal, food, object or place). Answer with only its name."},
-    {"role": "user", "content": "pick"},
-]
-
 
 @dataclass
 class Game:
@@ -29,21 +23,9 @@ class Game:
 
     def scene(self, dress: Dress) -> str:
         self.touched = time.time()
-        if self.kind == "pretend":
-            return dress.pretend_play.format(game=self.title)
         if self.kind == "twenty":
             self.asked += 1
-            return (f"You're playing 20 questions. You secretly picked: {self.secret}. "
-                    f"This is about question {self.asked} of 20. Answer their yes/no question honestly "
-                    "with yes, no, or sort of, plus a tiny playful line. If they guess it, celebrate "
-                    "loudly. Never say the answer unless they give up or pass question 20.")
-        if self.kind == "wyr":
-            return ("You're playing would-you-rather. Answer theirs with a real pick and a silly reason, "
-                    "then ask them a new fun one. Keep it wholesome.")
-        if self.kind == "rps":
-            return (f"You're playing rock-paper-scissors with buttons. Score: them {self.score['you']}, "
-                    f"you {self.score['me']}. You're a dramatic sore loser and a smug winner.")
-        return ""
+        return render.scene(self, dress)
 
     def stale(self) -> bool:
         return time.time() - self.touched > IDLE_END_S

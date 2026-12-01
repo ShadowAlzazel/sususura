@@ -7,3 +7,6 @@ python-dotenv>=1.0
 
 # only for AMIKA_URL (OpenAmika's Socket.IO voice server)
 python-socketio[asyncio_client]>=5.11
+
+# only for BRAIN=anthropic (Claude)
+anthropic>=2.0

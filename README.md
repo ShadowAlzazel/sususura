@@ -62,7 +62,7 @@ Built from pieces of my other projects:
 kitten/
   heart.py      who she is when she answers (no Discord in here)
   render.py     every prompt, format and regex
-  brain.py      OpenAI-compatible streaming; drops <think> blocks
+  brain.py      OpenAI-compatible or Claude (BRAIN=anthropic) streaming; drops <think> blocks
   memory.py     SQLite: people, turns, notes, nudge log
   dress.py      versioned persona files
   games.py      pretend-play scenes + rock-paper-scissors

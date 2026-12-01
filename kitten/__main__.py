@@ -26,6 +26,7 @@ def main() -> int:
 
     rows = [
         ("config", not cfg.problems(), "; ".join(cfg.problems())),
+        ("brain", True, cfg.brain_name()),
         ("dress", True, f"{wardrobe.name}: versions {sorted(wardrobe.versions)}"),
         ("voice receive", VOICE_AVAILABLE, VOICE_IMPORT_ERROR or "discord-ext-voice-recv"),
         ("DAVE (davey)", davey is not None, "pip install davey  (calls fail without it since Mar 2026)"),
@@ -40,13 +41,13 @@ def main() -> int:
         return 1
 
     from .bot import Kitten
-    from .brain import Brain
+    from .brain import make_brain
     from .heart import Heart
     from .memory import Memory
     from .voice.ear import Ear
 
     async def run() -> None:
-        brain = Brain(cfg.brain_url, cfg.brain_model, cfg.brain_key, cfg.brain_timeout)
+        brain = make_brain(cfg)
         ear = Ear(cfg.ear_url, cfg.ear_model, cfg.ear_key, cfg.ear_language)
         bot = Kitten(cfg, Heart(brain, Memory(cfg.db_path), wardrobe), voices, ear)
         try:
