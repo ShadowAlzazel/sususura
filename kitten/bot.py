@@ -10,6 +10,7 @@ import discord
 from . import render
 from .brain import BrainError
 from .heart import Heart
+from .nudges import Watch
 from .voice import note as voice_note
 from .voice.call import Phone
 
@@ -34,7 +35,7 @@ class Kitten(discord.Client):
         self._timers: dict[int, asyncio.Task] = {}
         self._locks: dict[int, asyncio.Lock] = {}
         self._strangers: dict[int, float] = {}
-        self._was_playing: dict[int, str] = {}
+        self.watch = Watch()
         from .commands import build_tree
         from .doctor import commit
         self.tree = build_tree(self)
@@ -42,8 +43,10 @@ class Kitten(discord.Client):
 
     async def setup_hook(self) -> None:
         await self.tree.sync()
-        from .nudges import nudge_loop
+        from .nudges import nudge_loop, watch_loop
         self.loop.create_task(nudge_loop(self), name="nudges")
+        if self.cfg.presence:
+            self.loop.create_task(watch_loop(self), name="watch")
         from .doctor import start as start_doctor
         self.doctor = await start_doctor(self, self.cfg.doctor_port)
 
@@ -181,9 +184,8 @@ class Kitten(discord.Client):
         if not self.cfg.allows(after.id) or after.guild.id != self.cfg.home_guild_id:
             return
         now = self.activity_of(after.id)
-        was = self._was_playing.get(after.id)
-        self._was_playing[after.id] = now or ""
-        if now and now != was:
+        if self.watch.seen(after.id, now):
+            logger.info("%s started playing %s", after.display_name, now)
             from .nudges import maybe_nudge
             await maybe_nudge(self, after.id, activity=now)
 

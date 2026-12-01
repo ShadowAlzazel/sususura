@@ -119,6 +119,7 @@ function render(d) {
     const c = $("div", "chips");
     c.append(chip("voice", x.voice + (x.voice_id !== "default" ? " · " + x.voice_id : "")), chip("voice notes", x.voice_notes),
       chip("DMs first", x.nudges ? "yes" : "no"), chip("calls", x.calls ? "yes" : "no"), chip("quiet", x.quiet), chip("dress", x.dress));
+    if (x.playing) c.prepend(chip("playing", x.playing));
     e.append(who, c); ppl.append(e);
   }
   if (d.people.length) app.append(card("people", ppl));

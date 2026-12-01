@@ -22,7 +22,7 @@ from kitten.dress import Wardrobe                            # noqa: E402
 from kitten.games import Game, Table, rps_round              # noqa: E402
 from kitten.heart import Heart                               # noqa: E402
 from kitten.memory import Memory                             # noqa: E402
-from kitten.nudges import may_nudge                          # noqa: E402
+from kitten.nudges import Watch, may_glance, may_nudge       # noqa: E402
 from kitten.voice import sink as sinkmod                     # noqa: E402
 from kitten.voice.tts import Voices, decode_wav, to_discord  # noqa: E402
 
@@ -359,6 +359,43 @@ def nudges_respect_opt_in_quiet_hours_caps_and_gaps():
     m.set(1, last_seen=noon - 60, last_nudge=0)
     assert not may_nudge(cfg, m.person(1), m, now=noon), "we were just talking"
     assert may_nudge(cfg, m.person(1), m, activity="Minecraft", now=noon), "a game starting is news"
+
+
+@check
+def a_long_game_gets_a_glance_but_not_mid_chat_on_a_call_or_twice_in_two_hours():
+    cfg = Config(nudge_max_per_day=3)
+    m = Memory(":memory:")
+    noon = 1_700_000_000 - (1_700_000_000 % 86400) + 12 * 3600
+    m.person(1, "a")
+    m.set(1, nudges=1, last_seen=noon - 3 * 3600)
+    w = Watch()
+    assert w.seen(1, "Minecraft", noon - 3600) and not w.seen(1, "Minecraft", noon), "same game isn't news"
+    assert w.minutes(1, noon) == 60
+    look = dict(on_call=False, now=noon, roll=0.0)
+    assert may_glance(cfg, m.person(1), m, w, **look) == "Minecraft"
+    assert may_glance(cfg, m.person(1), m, w, **{**look, "roll": 0.99}) is None, "only when she feels like it"
+    assert may_glance(cfg, m.person(1), m, w, **{**look, "on_call": True}) is None, "on a call with her"
+    m.set(1, last_seen=noon - 120)
+    assert may_glance(cfg, m.person(1), m, w, **look) is None, "they're talking to her right now"
+    m.set(1, last_seen=noon - 3 * 3600, last_nudge=noon - 3600)
+    assert may_glance(cfg, m.person(1), m, w, **look) is None, "commented an hour ago"
+    m.set(1, last_nudge=0)
+    w.seen(1, "Celeste", noon - 300)
+    assert may_glance(cfg, m.person(1), m, w, **look) is None, "a game five minutes in isn't 'still playing'"
+    m.set(1, nudges=0)
+    w.seen(1, "Minecraft", noon - 3600)
+    assert may_glance(cfg, m.person(1), m, w, **look) is None, "never without opting in"
+    assert not w.seen(1, None) and 1 not in w.since, "stopping clears the session"
+
+
+@check
+def how_long_they_played_reaches_her_prompt():
+    dress = Wardrobe(ROOT / "dress").latest
+    p = Memory(":memory:").person(1, "a")
+    started = render.nudge(dress, p, [], "hi", "Minecraft")[-1]["content"]
+    still = render.nudge(dress, p, [], "hi", "Minecraft", 130)[-1]["content"]
+    assert "started playing Minecraft" in started
+    assert "Minecraft for about 2 hours" in still and "started" not in still
 
 
 # ------------------------------------------------------------------ voice
@@ -973,7 +1010,7 @@ def _doctor_bot(**cfg_over):
     return types.SimpleNamespace(
         cfg=cfg, voices=Voices(cfg, {"kokoro": "af_bella"}, {}), user=None, latency=0.05, commit="abc1234",
         heart=types.SimpleNamespace(memory=m, wardrobe=Wardrobe(ROOT / "dress")), home=None,
-        phone=types.SimpleNamespace(call=None), is_ready=lambda: True)
+        phone=types.SimpleNamespace(call=None), is_ready=lambda: True, watch=Watch())
 
 
 @check
@@ -981,6 +1018,7 @@ def doctor_probes_what_is_really_up_and_never_shows_a_secret():
     import httpx
     from kitten import doctor
     bot = _doctor_bot()
+    bot.watch.seen(1, "Minecraft", time.time() - 45 * 60 - 5)
 
     def handler(req):
         if req.url.port == 9880:
@@ -999,6 +1037,8 @@ def doctor_probes_what_is_really_up_and_never_shows_a_secret():
     shadow = next(p for p in d["people"] if p["name"] == "Shadow")
     assert shadow["owner"] and shadow["voice"] == "sovits" and shadow["voice_id"] == "Ireil"
     assert shadow["voice_notes"] == "always"
+    assert shadow["playing"] == "Minecraft · 45 min" and not next(
+        p for p in d["people"] if p["name"] == "Sam")["playing"], "what each friend is playing right now"
     assert d["voices"]["speakers"] == ["Ireil", "Sakura", "YJ"]
     text = json.dumps(d)
     assert "SECRET" not in text, "a token or key reached the doctor page"

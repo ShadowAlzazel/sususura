@@ -57,6 +57,7 @@ class Config:
 
     # nudges (turns she starts herself)
     nudge_every_s: int = 600               # how often she considers it
+    watch_every_s: int = 45                # how often she looks at what friends are playing
     nudge_min_gap_h: float = 6.0
     nudge_max_per_day: int = 3
 
@@ -98,6 +99,7 @@ class Config:
             partial_ms=int(e("PARTIAL_MS", "200")),
             hangup_after_s=int(e("HANGUP_AFTER_S", "60")),
             nudge_every_s=int(e("NUDGE_EVERY_S", "600")),
+            watch_every_s=int(e("WATCH_EVERY_S", "45")),
             nudge_min_gap_h=float(e("NUDGE_MIN_GAP_H", "6")),
             nudge_max_per_day=int(e("NUDGE_MAX_PER_DAY", "3")),
             dress_dir=Path(e("DRESS_DIR", "dress")),

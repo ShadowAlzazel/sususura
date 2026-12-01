@@ -29,7 +29,9 @@ Built from pieces of my other projects:
   `20 questions`, `would you rather` and `rock paper scissors` (with buttons). A game ends
   itself after 30 idle minutes.
 - **Notices.** With `PRESENCE=true` she sees when a friend starts a game and may DM them
-  about it.
+  about it. Every 30-60 s she also looks at who's still playing, and after half an hour she
+  may say something ("still on Minecraft? I want to watch you play more"). Same opt-in, quiet
+  hours and daily cap as every nudge, at most one game comment per 2 h, never mid-chat or on a call.
 - **Starts conversations.** Only if you opt in with `/settings nudges:true`. She respects
   quiet hours, a daily cap (3), and a gap (6 h), and won't nudge someone she just talked to.
 - **Remembers.** Every 8 turns she writes down new facts about you. Notes fade after 60 days

@@ -176,3 +176,17 @@
   (`doctor_probes_what_is_really_up_and_never_shows_a_secret`).
 - The page is a static `doctor.html` that renders `/api/status` with `textContent`, so names
   can't inject HTML. Nothing on it changes anything.
+
+## nudges.py (watching games)
+
+- The owner wanted her to notice what they're playing while things are quiet, not only the moment
+  a game starts. `watch_loop` looks every `WATCH_EVERY_S` (45 s, jittered to 30-60 s); it only
+  runs with `PRESENCE=true`, since without the intents Discord never shows games.
+- `Watch` keeps (game, since) per person. The presence event and the loop both feed it, so a game
+  already running when she wakes is picked up too, and the same game is never "news" twice.
+- `may_glance` sits on top of `may_nudge` and doesn't loosen it: opt-in, quiet hours, the daily
+  cap and the 2 h game gap all still apply. It adds: 30 min into the game first, not within 10 min
+  of them talking to her, not while she's on a call with them, and a 15% roll per look so it feels
+  like she felt like it (`a_long_game_gets_a_glance_but_not_mid_chat_on_a_call_or_twice_in_two_hours`).
+- The prompt says how long they've played and asks her not to sound like she's tracking them
+  (`how_long_they_played_reaches_her_prompt`). The doctor page shows each person's current game.

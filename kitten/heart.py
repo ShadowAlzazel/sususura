@@ -61,11 +61,11 @@ class Heart:
     async def say_once(self, person: Person, place: int, text: str, **kw) -> str:
         return "".join([p async for p in self.reply(person, place, text, **kw)]).strip()
 
-    async def opener(self, person: Person, activity: str | None = None) -> str:
+    async def opener(self, person: Person, activity: str | None = None, minutes: int = 0) -> str:
         """A message she sends first."""
         dress = self.dress_for(person)
         idea = random.choice(dress.nudge_ideas or ("you wanted to say hi",))
-        msgs = render.nudge(dress, person, self.memory.notes(person.user_id), idea, activity)
+        msgs = render.nudge(dress, person, self.memory.notes(person.user_id), idea, activity, minutes)
         return await self.brain.complete(msgs, max_tokens=120)
 
     # ---------------------------------------------------------- note-taking

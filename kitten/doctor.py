@@ -84,13 +84,16 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
     ready = bot.is_ready()
     call = bot.phone.call
     people = []
+    watch = getattr(bot, "watch", None)
     for p in heart.memory.people():
+        game = watch.since.get(p.user_id) if watch else None
         people.append({
             "name": p.name, "owner": p.user_id == cfg.owner_id, "allowed": cfg.allows(p.user_id),
             "voice": p.voice or voices.default or "none", "voice_id": p.voice_id or "default",
             "voice_notes": NOTE_WORDS.get(p.voice_notes, "off"), "nudges": p.nudges, "calls": p.calls,
             "quiet": f"{p.quiet_from}:00–{p.quiet_to}:00 (UTC{p.tz_offset:+d})",
-            "dress": f"v{p.dress}" if p.dress else "latest", "seen": _ago(p.last_seen, now)})
+            "dress": f"v{p.dress}" if p.dress else "latest", "seen": _ago(p.last_seen, now),
+            "playing": f"{game[0]} · {_ago(game[1], now).replace(' ago', '')}" if game else ""})
     return {
         "susu": {
             "name": user.display_name if user else dress.name, "avatar": str(user.display_avatar.url)
