@@ -49,6 +49,9 @@ def main() -> int:
     from .voice.tts import Voices
     voices = Voices(cfg, wardrobe.latest.voices, wardrobe.latest.sovits)
 
+    from .voice.ear import model_problem
+    ear_issue = model_problem(cfg.ear_url, cfg.ear_model, cfg.ear_key)
+
     rows = [
         ("config", not cfg.problems(), "; ".join(cfg.problems())),
         ("brain", True, cfg.brain_name()),
@@ -56,6 +59,7 @@ def main() -> int:
         ("voice receive", VOICE_AVAILABLE, VOICE_IMPORT_ERROR or "discord-ext-voice-recv"),
         ("DAVE (davey)", not dave_issue, dave_issue or f"davey {davey_version}"),
         ("voices", bool(voices.backends), ", ".join(voices.backends) or "none set: text only"),
+        ("ears", not ear_issue, ear_issue or f"{cfg.ear_model} at {cfg.ear_url}"),
     ]
     for name, ok, note in rows:
         print(f"  {'ok ' if ok else '-- '} {name:<14} {note}")

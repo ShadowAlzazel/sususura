@@ -89,6 +89,10 @@
 - Logs go to the console and to `logs/kitten.log` (`LOG_DIR`), rotating at 5 MB with 5
   old files kept, so a long run can't fill the disk. `logs/` is gitignored: the log has
   people's names and what they said. Caught by `logs_land_in_a_gitignored_folder_on_disk`.
+- The *ears* row asks the ear server for `/models`. On the first PC run speaches had never
+  downloaded `WHISPER__MODEL`, so every transcription 404'd and calls were silently deaf.
+  It only looks at the model list, so Groq/OpenAI pass too. Caught by
+  `check_flags_a_whisper_model_speaches_never_downloaded`.
 
 ## bot.py
 

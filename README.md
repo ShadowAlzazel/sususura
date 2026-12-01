@@ -46,7 +46,10 @@ Built from pieces of my other projects:
    Speak, Move Members, Voice Activity). Discord only lets her DM people who share a server
    with her, so friends join this server.
 3. **Ears and voice.** Run `docker compose up -d` for Kokoro (voice) and speaches (whisper),
-   both on CPU. Add GPT-SoVITS, OpenAmika's server or ElevenLabs in `.env` if you have them.
+   both on CPU. speaches doesn't download its whisper model by itself, so once it's up run
+   `curl -X POST http://127.0.0.1:8000/v1/models/Systran/faster-whisper-small`, or every
+   transcription fails and she can't hear calls (`--check` shows it on the *ears* row).
+   Add GPT-SoVITS, OpenAmika's server or ElevenLabs in `.env` if you have them.
    You also need **opus** installed (`apt install libopus0` / `brew install opus`; on Windows
    discord.py ships it).
 4. **Run her:**

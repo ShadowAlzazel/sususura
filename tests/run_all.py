@@ -689,6 +689,33 @@ def a_failed_voice_note_falls_back_to_text_and_a_good_one_posts_a_voice_message(
     asyncio.run(go())
 
 @check
+def check_flags_a_whisper_model_speaches_never_downloaded():
+    from kitten.voice.ear import model_problem
+
+    class Reply:
+        def __init__(self, ids):
+            self.ids = ids
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"id": i} for i in self.ids]}
+
+    def server(*ids):
+        return lambda url, **kw: Reply(ids)
+
+    def down(url, **kw):
+        raise ConnectionError("refused")
+
+    url, model = "http://127.0.0.1:8000/v1", "Systran/faster-whisper-small"
+    assert model_problem(url, model, get=server(model)) == ""
+    missing = model_problem(url, model, get=server("whisper-1"))
+    assert model in missing and f"POST {url}/models/{model}" in missing
+    assert "can't reach" in model_problem(url, model, get=down)
+
+
+@check
 def call_rooms_get_a_safe_readable_name():
     from kitten.voice.call import room_name
     assert room_name("Susu", "xX Sam!! Xx") == "📞 susu-xx-sam-xx"

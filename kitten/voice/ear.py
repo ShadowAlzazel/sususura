@@ -26,6 +26,21 @@ def wav16k(pcm: np.ndarray) -> bytes:
     return buf.getvalue()
 
 
+def model_problem(url: str, model: str, key: str = "", get=httpx.get) -> str:
+    """For --check: is the ear model on the server? speaches doesn't fetch it by itself."""
+    url = url.rstrip("/")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    try:
+        r = get(f"{url}/models", headers=headers, timeout=5)
+        r.raise_for_status()
+        ids = {m.get("id") for m in r.json().get("data", [])}
+    except Exception as err:
+        return f"can't reach {url}: {err}"
+    if model not in ids:
+        return f"{model} isn't on the server (speaches: POST {url}/models/{model})"
+    return ""
+
+
 class Segment:
     """One speaker's live utterance: feed() while they talk, flush() at a pause."""
 
