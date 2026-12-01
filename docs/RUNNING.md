@@ -55,7 +55,37 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
 
 ## Every time (after a reboot)
 
-Start in this order, each in its own terminal (or in the background):
+Double-click **`Start_Susu.bat`** in the repo root (Docker Desktop must be running). It:
+
+1. runs `docker compose up -d` (Kokoro + whisper) and fetches the whisper model if missing,
+2. starts the GPT-SoVITS voice server in the background if `AMIKA_URL` is set and it isn't up
+   yet (log: `logs\voice-server.log`), and waits for `/ping`,
+3. runs Susu in that window. Close it or Ctrl-C to stop her; the voice server and Docker keep
+   running (stop them from Task Manager / `docker compose stop`).
+
+`Start_Susu.bat --no-bot` brings up only the services.
+
+### Local paths
+
+All machine-specific paths live in `.env` (gitignored). The first `Start_Susu.bat` asks for
+the voice server folder and saves it as `VOICE_ENGINE_DIR`. To see every path at once:
+
+```powershell
+.\Start_Susu.bat --paths
+```
+
+| key | default | what |
+|---|---|---|
+| `VOICE_ENGINE_DIR` | (asked once) | GPT-SoVITS server folder with `main.py` + `.venv` |
+| `VOICE_CHARACTER` | first speaker | voice the server loads first |
+| `SPEAKERS_DIR` | `.weights\speakers` | voice folders the server loads |
+| `WEIGHTS_DIR` | `.weights` | base and trained GPT-SoVITS weights |
+| `VOICES_DIR` | `.voices` | private voice data for training |
+| `LOG_DIR` | `logs` | `kitten.log`, `voice-server.log` |
+
+### By hand
+
+The same thing, each in its own terminal:
 
 ```powershell
 # 1. Docker Desktop must be running, then:
