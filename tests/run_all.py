@@ -67,10 +67,11 @@ def dress_loads_and_pins_people_to_the_version_they_met():
 
 
 @check
-def dress_refuses_a_file_whose_name_and_version_disagree(tmp=Path("/tmp/kitten-dress-test")):
-    tmp.mkdir(exist_ok=True)
-    src = (ROOT / "dress" / "susu.v1.toml").read_text()
-    (tmp / "susu.v2.toml").write_text(src)                     # says version = 1 inside
+def dress_refuses_a_file_whose_name_and_version_disagree():
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="kitten-dress-"))
+    src = (ROOT / "dress" / "susu.v1.toml").read_text(encoding="utf-8")
+    (tmp / "susu.v2.toml").write_text(src, encoding="utf-8")                     # says version = 1 inside
     try:
         Wardrobe(tmp)
     except ValueError:
@@ -106,6 +107,16 @@ def the_system_prompt_carries_boundaries_last_and_voice_style_on_calls():
     assert voice.rstrip().endswith(d.boundaries)
     assert d.text_style not in voice
 
+
+
+@check
+def the_hour_in_her_prompt_has_no_leading_zero_and_works_on_windows():
+    h = heart()
+    p = h.meet(1, "sam")                                       # tz_offset 0
+    nine_am = 1_700_000_000 - (1_700_000_000 % 86400) + 9 * 3600
+    sys = render.system(h.dress_for(p), p, [], place="dm", medium=render.TEXT, now=nine_am)
+    assert "around 9 AM" in sys, sys
+    assert "%-" not in (ROOT / "kitten" / "render.py").read_text(encoding="utf-8"), "%-I is Linux-only"
 
 @check
 def think_tags_never_reach_her_reply_even_split_across_pieces():
@@ -245,7 +256,7 @@ def prompts_and_stage_directions_live_only_in_render():
     for path in (ROOT / "kitten").rglob("*.py"):
         if path.name == "render.py":
             continue
-        src = path.read_text()
+        src = path.read_text(encoding="utf-8")
         assert not cue.search(src), f"{path.name}: {cue.search(src).group()}"
         assert not sys_prompt.search(src), f"{path.name} writes a system prompt"
 

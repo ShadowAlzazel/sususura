@@ -37,7 +37,7 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
         f"You're talking with {person.name} "
         + ("in a private DM." if place == "dm" else "in a server channel; others may read along.")
         + (" You're on a voice call with them." if medium == VOICE else ""),
-        f"It's {local:%A} around {local:%-I %p} for them.",
+        f"It's {local:%A} around {local.hour % 12 or 12} {local:%p} for them.",
     ]
     if activity:
         parts.append(f"Discord shows they're currently playing: {activity}.")
