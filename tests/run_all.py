@@ -852,6 +852,41 @@ def voice_ids_are_suggested_from_the_speaker_folders_so_sakura_shows_up():
 
 
 @check
+def check_makes_every_voice_really_speak_and_names_the_one_that_cant():
+    from kitten.voice.tts import VoiceError
+    sp, _ = _speakers_dir()
+    v = Voices(Config(sovits_url="http://s", kokoro_url="http://k", amika_url="http://a",
+                      elevenlabs_key="x", speakers_dir=sp), {"kokoro": "af_bella"}, {})
+    asked = {}
+
+    class Fine:
+        async def speak(self, text, voice_id):
+            asked["kokoro"] = voice_id
+            return np.ones(24000, dtype=np.int16), 24000
+
+    class Broken:
+        async def speak(self, text, voice_id):
+            asked["sovits"] = voice_id
+            raise VoiceError("sovits 400: No module named 'resampy'")
+
+    class Silent:
+        async def speak(self, text, voice_id):
+            return np.zeros(0, dtype=np.int16), 32000
+
+    class Paid:
+        async def speak(self, text, voice_id):
+            raise AssertionError("--check spent ElevenLabs credits")
+
+    v.backends = {"kokoro": Fine(), "sovits": Broken(), "amika": Silent(), "elevenlabs": Paid()}
+    rows = {name: (ok, note) for name, ok, note in asyncio.run(v.smoke(render.VOICE_CHECK_LINE))}
+    assert rows["voice kokoro"] == (True, "af_bella: 1.0s of audio")
+    assert rows["voice sovits"][0] is False and "resampy" in rows["voice sovits"][1]
+    assert asked["sovits"] == "Ireil", "no default: tries the first speaker folder"
+    assert rows["voice amika"][0] is False, "no audio is a failure too"
+    assert rows["voice elevenlabs"][0] is True
+
+
+@check
 def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     import contextlib
     import tempfile

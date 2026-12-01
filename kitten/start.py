@@ -197,6 +197,8 @@ def main() -> int:
     start_sovits_server(paths, os.environ.get("SOVITS_URL", ""))
     if "--no-bot" in sys.argv:
         return 0
+    print("\nChecking her (each voice speaks one line)")
+    subprocess.call([sys.executable, "-m", "kitten", "--check"], cwd=ROOT)
     print()
     return subprocess.call([sys.executable, "-m", "kitten"], cwd=ROOT)
 

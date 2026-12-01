@@ -176,6 +176,7 @@ def rps_throw(theirs: str, mine: str, result: str) -> str:
 # ------------------------------------------------------------------- brain
 
 # The Messages API wants a user turn first. A DM she opened herself starts with hers.
+VOICE_CHECK_LINE = "hi, it's me, checking my voice."   # --check speaks this on every engine
 CONVO_OPENS = "[they opened the chat]"
 
 
