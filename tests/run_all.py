@@ -184,6 +184,28 @@ def claude_is_never_sent_a_temperature_haiku_rejects_it():
     assert "temperature" not in FakeStream.kw and FakeStream.kw["max_tokens"] == 12
     assert FakeStream.kw["model"] == "claude-haiku-5-5"
 
+
+@check
+def logs_land_in_a_gitignored_folder_on_disk():
+    import logging
+    import tempfile
+    from kitten.__main__ import setup_logging
+    root = logging.getLogger()
+    before = list(root.handlers)
+    tmp = Path(tempfile.mkdtemp(prefix="kitten-logs-")) / "logs"
+    try:
+        path = setup_logging(str(tmp))
+        logging.getLogger("kitten.sink").info("ears test")
+        for h in root.handlers:
+            h.flush()
+        assert path == tmp / "kitten.log" and "ears test" in path.read_text(encoding="utf-8")
+    finally:
+        for h in root.handlers[len(before):]:
+            root.removeHandler(h)
+            h.close()
+    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").split()
+    assert "logs/" in ignored, "logs must never be committed"
+
 # ----------------------------------------------------------------- memory
 
 @check
