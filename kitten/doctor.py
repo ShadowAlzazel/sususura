@@ -75,7 +75,8 @@ def _ago(t: float, now: float) -> str:
 
 
 async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> dict:
-    """Everything the page shows. No token, key or message text ever goes in here."""
+    """Everything the page shows. No token, key or chat text ever goes in here; her own
+    journal (thoughts, stories, plans) does, since this page only opens on this computer."""
     now = now or time.time()
     cfg, voices, heart = bot.cfg, bot.voices, bot.heart
     dress = heart.wardrobe.latest
@@ -107,6 +108,8 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
         "call": {"with": heart.memory.person(call.user_id).name, "room": call.room.name, "for": _ago(call.started, now)
                  .replace(" ago", "")} if call else None,
         "people": people,
+        "journal": [{"kind": r["kind"], "about": heart.memory.person(r["user_id"]).name,
+                     "when": _ago(r["at"], now), "text": r["text"]} for r in heart.memory.journal(6)],
         "settings": [
             ["discord token", "set" if cfg.token else "missing"],
             ["brain key", "set" if (cfg.anthropic_key or cfg.brain_key) else "missing"],
@@ -116,6 +119,8 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
             ["answer after silence", f"{cfg.endpoint_ms} ms"],
             ["hang up after", f"{cfg.hangup_after_s} s alone"],
             ["nudges", f"max {cfg.nudge_max_per_day}/day, {cfg.nudge_min_gap_h:g} h apart"],
+            ["idle thinking", f"max {cfg.muse_per_day}/day, {cfg.muse_every_min:g} min apart"
+             if cfg.muse_per_day else "off"],
         ],
         "paths": [["speakers", str(Path(cfg.speakers_dir).resolve())],
                   ["database", str(Path(cfg.db_path).resolve())],

@@ -40,9 +40,10 @@ class Heart:
         """Stream her answer. Records both sides once the answer is whole."""
         dress = self.dress_for(person)
         game = self.games.get(place)
+        on_mind = [] if server else [(r["kind"], r["text"]) for r in self.memory.on_mind(person.user_id)]
         sys = render.system(dress, person, self.memory.notes(person.user_id),
-                            place="server" if server else "dm", medium=medium,
-                            activity=activity, scene=game.scene(dress) if game else None)
+                            place="server" if server else "dm", medium=medium, activity=activity,
+                            scene=game.scene(dress) if game else None, on_mind=on_mind)
         said = render.heard(person.name, text, server=server)
         messages = [{"role": "system", "content": sys},
                     *render.history(self.memory.recent(place)),
@@ -65,8 +66,25 @@ class Heart:
         """A message she sends first."""
         dress = self.dress_for(person)
         idea = random.choice(dress.nudge_ideas or ("you wanted to say hi",))
+        saved = None if activity else next(iter(self.memory.on_mind(person.user_id, ("story", "plan"), 1)), None)
+        if saved:
+            idea = render.share_idea(saved["kind"], saved["text"])
         msgs = render.nudge(dress, person, self.memory.notes(person.user_id), idea, activity, minutes)
-        return await self.brain.complete(msgs, max_tokens=120)
+        text = await self.brain.complete(msgs, max_tokens=260 if saved else 120)
+        if saved and text:
+            self.memory.shared(saved["id"])
+        return text
+
+    async def muse(self, person: Person, kind: str, activity: str | None = None) -> str | None:
+        """Think, write or plan about someone while nobody's talking. Kept, never sent from here."""
+        before = [r["text"] for r in self.memory.on_mind(person.user_id, limit=5)]
+        msgs = render.muse(self.dress_for(person), person, self.memory.notes(person.user_id),
+                           kind, before, activity)
+        text = render.parse_muse(await self.brain.complete(msgs, max_tokens=220))
+        if text:
+            self.memory.jot(person.user_id, kind, text)
+            logger.info("%s about %s: %s", kind, person.name, text.replace("\n", " / ")[:160])
+        return text
 
     # ---------------------------------------------------------- note-taking
 

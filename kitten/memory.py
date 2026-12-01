@@ -44,7 +44,16 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS notes_user ON notes(user_id);
 CREATE TABLE IF NOT EXISTS nudge_log (user_id INTEGER, at REAL);
+CREATE TABLE IF NOT EXISTS journal (           -- what she thought, wrote or planned while idle
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id  INTEGER NOT NULL,            -- who it's about
+    kind     TEXT NOT NULL,               -- thought | story | plan
+    text     TEXT NOT NULL,
+    at       REAL NOT NULL,
+    shared   INTEGER NOT NULL DEFAULT 0   -- sent to them in a nudge
+);
 """
+ON_MIND_S = 2 * DAY          # a thought older than this has passed
 
 
 @dataclass
@@ -121,7 +130,7 @@ class Memory:
 
     def forget(self, user_id: int) -> None:
         """Everything about this person goes. No soft delete."""
-        for table in ("turns", "notes", "nudge_log", "people"):
+        for table in ("turns", "notes", "nudge_log", "journal", "people"):
             self.db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
         self.db.commit()
 
@@ -167,6 +176,35 @@ class Memory:
         return [r[0] for r in rows]
 
     # ---------------------------------------------------------------- nudges
+
+    # --------------------------------------------------------------- journal
+
+    def jot(self, user_id: int, kind: str, text: str, at: float | None = None) -> None:
+        self.db.execute("INSERT INTO journal(user_id,kind,text,at) VALUES (?,?,?,?)",
+                        (user_id, kind, text, at or time.time()))
+        self.db.commit()
+
+    def on_mind(self, user_id: int, kinds: tuple[str, ...] = ("thought", "story", "plan"),
+                limit: int = 3, now: float | None = None) -> list[sqlite3.Row]:
+        """Fresh, unshared entries about this person, newest first."""
+        now = now or time.time()
+        self.db.execute("DELETE FROM journal WHERE at<?", (now - NOTE_TTL,))
+        marks = ",".join("?" * len(kinds))
+        return self.db.execute(
+            f"SELECT * FROM journal WHERE user_id=? AND shared=0 AND at>? AND kind IN ({marks}) "
+            "ORDER BY at DESC LIMIT ?", (user_id, now - ON_MIND_S, *kinds, limit)).fetchall()
+
+    def shared(self, entry_id: int) -> None:
+        self.db.execute("UPDATE journal SET shared=1 WHERE id=?", (entry_id,))
+        self.db.commit()
+
+    def journal(self, limit: int = 6) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT * FROM journal ORDER BY at DESC LIMIT ?", (limit,)).fetchall()
+
+    def jotted_since(self, since: float) -> tuple[int, float]:
+        """(how many entries since then, when the latest one was written)."""
+        n, last = self.db.execute("SELECT count(*), max(at) FROM journal WHERE at>?", (since,)).fetchone()
+        return n, last or 0.0
 
     def nudged(self, user_id: int) -> None:
         now = time.time()

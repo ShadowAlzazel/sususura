@@ -22,7 +22,8 @@ from kitten.dress import Wardrobe                            # noqa: E402
 from kitten.games import Game, Table, rps_round              # noqa: E402
 from kitten.heart import Heart                               # noqa: E402
 from kitten.memory import Memory                             # noqa: E402
-from kitten.nudges import Watch, may_glance, may_nudge       # noqa: E402
+from kitten.idle import Watch, may_glance, may_muse, pick_muse  # noqa: E402
+from kitten.nudges import may_nudge                          # noqa: E402
 from kitten.voice import sink as sinkmod                     # noqa: E402
 from kitten.voice.tts import Voices, decode_wav, to_discord  # noqa: E402
 
@@ -216,8 +217,9 @@ def forget_removes_every_trace_of_a_person():
     m.say(99, 5, "user", "hi")
     m.note(5, "likes ramen")
     m.nudged(5)
+    m.jot(5, "story", "a tiny story about kit")
     m.forget(5)
-    for t in ("people", "turns", "notes", "nudge_log"):
+    for t in ("people", "turns", "notes", "nudge_log", "journal"):
         assert m.db.execute(f"SELECT count(*) FROM {t} WHERE user_id=5").fetchone()[0] == 0, t
 
 
@@ -386,6 +388,54 @@ def a_long_game_gets_a_glance_but_not_mid_chat_on_a_call_or_twice_in_two_hours()
     w.seen(1, "Minecraft", noon - 3600)
     assert may_glance(cfg, m.person(1), m, w, **look) is None, "never without opting in"
     assert not w.seen(1, None) and 1 not in w.since, "stopping clears the session"
+
+
+@check
+def she_thinks_only_when_idle_on_a_gap_and_under_the_daily_cap():
+    import random
+    cfg = Config(muse_every_min=20, muse_per_day=2)
+    m = Memory(":memory:")
+    now = time.time()
+    m.person(1, "a")
+    m.set(1, last_seen=now - 3600)
+    people = m.people()
+    go = dict(busy=False, now=now, roll=0.0)
+    assert may_muse(cfg, m, people, **go)
+    assert not may_muse(cfg, m, people, **{**go, "roll": 0.99}), "the timing wanders"
+    assert not may_muse(cfg, m, people, **{**go, "busy": True}), "she's on a call"
+    m.set(1, last_seen=now - 60)
+    assert not may_muse(cfg, m, m.people(), **go), "someone is talking to her"
+    m.set(1, last_seen=now - 3600)
+    m.jot(1, "thought", "hm", at=now - 600)
+    assert not may_muse(cfg, m, people, **go), "she just had a thought"
+    m.jot(1, "thought", "hm", at=now - 7200)
+    assert not may_muse(cfg, m, people, now=now + 1800, busy=False, roll=0.0), "two today is the cap"
+    assert not may_muse(Config(muse_per_day=0), Memory(":memory:"), people, **go), "0 turns it off"
+    m.person(2, "stranger")
+    picks = {pick_muse(m.people(), now, random.Random(i))[0].name for i in range(30)}
+    assert picks == {"a"}, "only people she's actually talked to"
+
+
+@check
+def a_thought_colours_her_next_reply_and_a_story_is_sent_once_in_a_nudge():
+    async def go():
+        h = heart("i hope sam's exam went okay", "a cat named bean\nwho ruled the moon", "NONE",
+                  "hiii", "i wrote u a thing!! a cat named bean...", "hey you")
+        p = h.meet(1, "sam")
+        h.memory.set(1, last_seen=time.time() - 3600)
+        assert await h.muse(p, "thought") == "i hope sam's exam went okay"
+        assert await h.muse(p, "story") and await h.muse(p, "plan") is None, "NONE files nothing"
+        await h.say_once(p, 10, "back!")
+        sys = h.brain.asked[-1][0]["content"]
+        assert "## On your mind" in sys and "exam went okay" in sys and "ruled the moon" in sys
+        assert sys.index("## On your mind") < sys.index("## Boundaries"), "boundaries stay last"
+        await h.opener(p)
+        assert "ruled the moon" in h.brain.asked[-1][-1]["content"], "the story becomes the nudge"
+        await h.opener(p)
+        assert "ruled the moon" not in h.brain.asked[-1][-1]["content"], "a story is shared once"
+        server = render.system(h.dress_for(p), p, [], place="server", medium=render.TEXT)
+        assert "On your mind" not in server
+    asyncio.run(go())
 
 
 @check
@@ -1019,6 +1069,7 @@ def doctor_probes_what_is_really_up_and_never_shows_a_secret():
     from kitten import doctor
     bot = _doctor_bot()
     bot.watch.seen(1, "Minecraft", time.time() - 45 * 60 - 5)
+    bot.heart.memory.jot(1, "plan", "ask how the castle went")
 
     def handler(req):
         if req.url.port == 9880:
@@ -1037,6 +1088,8 @@ def doctor_probes_what_is_really_up_and_never_shows_a_secret():
     shadow = next(p for p in d["people"] if p["name"] == "Shadow")
     assert shadow["owner"] and shadow["voice"] == "sovits" and shadow["voice_id"] == "Ireil"
     assert shadow["voice_notes"] == "always"
+    assert d["journal"][0] == {"kind": "plan", "about": "Shadow", "when": "just now",
+                               "text": "ask how the castle went"}, "what's on her mind"
     assert shadow["playing"] == "Minecraft · 45 min" and not next(
         p for p in d["people"] if p["name"] == "Sam")["playing"], "what each friend is playing right now"
     assert d["voices"]["speakers"] == ["Ireil", "Sakura", "YJ"]

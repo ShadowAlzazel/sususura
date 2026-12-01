@@ -10,7 +10,7 @@ import discord
 from . import render
 from .brain import BrainError
 from .heart import Heart
-from .nudges import Watch
+from .idle import Watch
 from .voice import note as voice_note
 from .voice.call import Phone
 
@@ -43,10 +43,10 @@ class Kitten(discord.Client):
 
     async def setup_hook(self) -> None:
         await self.tree.sync()
-        from .nudges import nudge_loop, watch_loop
+        from .idle import idle_loop
+        from .nudges import nudge_loop
         self.loop.create_task(nudge_loop(self), name="nudges")
-        if self.cfg.presence:
-            self.loop.create_task(watch_loop(self), name="watch")
+        self.loop.create_task(idle_loop(self), name="idle")
         from .doctor import start as start_doctor
         self.doctor = await start_doctor(self, self.cfg.doctor_port)
 
