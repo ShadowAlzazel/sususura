@@ -11,7 +11,8 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
 | Susu | the Discord bot | `<susu>`, `python -m kitten` |
 | brain | Claude Haiku (or local Ollama) | `.env`: `BRAIN=anthropic` / `openai` |
 | Kokoro + whisper | default voice, and her ears on calls | Docker, `compose.yaml` |
-| voice server | GPT-SoVITS: Amika, Ireil, YJ | `<amika>\vendor\tts-engine`, port 8002, GPU |
+| GPT-SoVITS | upstream api_v2 (MIT): Ireil, YJ, trained voices (`/voice sovits`) | `<susu>\.weights\engine`, port 9880, GPU |
+| voice server | OpenAmika's: Amika, Sakura (local only, never shipped) | `<amika>\vendor\tts-engine`, port 8002, GPU |
 
 ## One-time setup
 
@@ -38,7 +39,18 @@ Windows recipe, top to bottom. Paths assume `K:\code_stuff\sususura\sususura-bot
    Invoke-WebRequest http://127.0.0.1:8000/v1/models/Systran/faster-whisper-small -Method Post
    ```
 
-4. **GPT-SoVITS voice server** (optional; Kokoro works without it)
+4. **GPT-SoVITS** (optional; Kokoro works without it). Upstream, MIT, nothing from OpenAmika:
+
+   ```powershell
+   .venv\Scripts\python.exe -m kitten.setup_sovits      # --cpu without an NVIDIA GPU; --dry-run to look first
+   ```
+
+   It clones a pinned commit into `.weights\engine`, builds its own venv with CUDA torch, and
+   fetches the pretrained models. It saves `SOVITS_ENGINE_DIR` and
+   `SOVITS_URL=http://127.0.0.1:9880` in `.env`. Running it again only redoes what's missing.
+   Then `/voice backend:sovits voice_id:Ireil` (any folder in `.weights\speakers`).
+
+5. **OpenAmika voice server** (only for Amika and Sakura, which stay on this PC)
 
    ```powershell
    cd <amika>
@@ -116,8 +128,8 @@ git pull
 ## Using her
 
 - DM her, or @mention her in the home server.
-- `/voice`: pick `kokoro` (voice id e.g. `af_bella+jf_alpha`) or `amika`
-  (voice id `MekaHime_Amika`, `Ireil` or `YJ`).
+- `/voice`: `kokoro` (voice id e.g. `af_bella+jf_alpha`), `sovits` (voice id `Ireil`, `YJ`,
+  or any folder in `.weights\speakers`), or `amika` (`MekaHime_Amika`, `MekaHime_Sakura`).
 - `/settings voice_notes:always` for voice notes in DMs.
 - `/call` opens a private voice room and DMs you the link.
 

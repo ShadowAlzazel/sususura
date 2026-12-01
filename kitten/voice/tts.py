@@ -6,10 +6,13 @@ import io
 import logging
 import uuid
 import wave
+from pathlib import Path
 from typing import Protocol
 
 import httpx
 import numpy as np
+
+from . import speakers
 
 logger = logging.getLogger("kitten.tts")
 
@@ -80,17 +83,35 @@ class Kokoro(_Http):
 
 
 class Sovits(_Http):
-    """GPT-SoVITS api_v2 (python api_v2.py). voice_id overrides the reference clip path."""
+    """GPT-SoVITS api_v2 (upstream api_v2.py, MIT).
+
+    voice_id is a speaker folder in SPEAKERS_DIR (character.json + references/emotions.json),
+    or a reference clip path on the server. A speaker's weights are loaded only when they change.
+    """
     name = "sovits"
 
-    def __init__(self, url: str, ref: dict):
+    def __init__(self, url: str, ref: dict, speakers_dir: Path | None = None,
+                 base_dir: Path | None = None):
         super().__init__(url, timeout=120.0)
         self.ref = ref
+        self.speakers_dir = speakers_dir
+        self.base_dir = base_dir
+        self.loaded: dict[str, str] = {}               # "gpt"/"sovits" -> weights path on the server
+        self._lock = asyncio.Lock()                    # a weight swap and its /tts stay together
 
-    async def speak(self, text: str, voice_id: str) -> tuple[np.ndarray, int]:
+    def _body(self, text: str, voice_id: str) -> tuple[dict, speakers.Speaker | None]:
+        lang = self.ref.get("text_lang", "en")
+        if voice_id and self.speakers_dir and not voice_id.lower().endswith(".wav"):
+            try:
+                spk = speakers.load(self.speakers_dir, voice_id, self.base_dir)
+            except speakers.SpeakerError as err:
+                raise VoiceError(str(err)) from None
+            return {"text": text, "text_lang": lang, "ref_audio_path": str(spk.ref_audio),
+                    "prompt_text": spk.prompt_text, "prompt_lang": spk.prompt_lang,
+                    "media_type": "wav", "streaming_mode": False}, spk
         body = {
             "text": text,
-            "text_lang": self.ref.get("text_lang", "en"),
+            "text_lang": lang,
             "ref_audio_path": voice_id or self.ref.get("ref_audio_path", ""),
             "prompt_text": self.ref.get("prompt_text", ""),
             "prompt_lang": self.ref.get("prompt_lang", "en"),
@@ -98,9 +119,24 @@ class Sovits(_Http):
             "streaming_mode": False,
         }
         if not body["ref_audio_path"]:
-            raise VoiceError("sovits needs a ref_audio_path (dress [sovits] or /voice id)")
-        r = await self.http.post(f"{self.base}/tts", json=body)
-        return decode_wav(await self._ok(r))
+            raise VoiceError("sovits needs a voice: /voice sovits voice_id:<speaker folder>")
+        return body, None
+
+    async def _use(self, kind: str, path: Path | None) -> None:
+        if path is None or self.loaded.get(kind) == str(path):
+            return
+        r = await self.http.get(f"{self.base}/set_{kind}_weights", params={"weights_path": str(path)})
+        await self._ok(r)
+        self.loaded[kind] = str(path)
+
+    async def speak(self, text: str, voice_id: str) -> tuple[np.ndarray, int]:
+        body, spk = self._body(text, voice_id)
+        async with self._lock:
+            if spk:
+                await self._use("gpt", spk.gpt_weights)
+                await self._use("sovits", spk.sovits_weights)
+            r = await self.http.post(f"{self.base}/tts", json=body)
+            return decode_wav(await self._ok(r))
 
 
 class Amika:
@@ -183,7 +219,8 @@ class Voices:
         if cfg.kokoro_url:
             self.backends["kokoro"] = Kokoro(cfg.kokoro_url)
         if cfg.sovits_url:
-            self.backends["sovits"] = Sovits(cfg.sovits_url, sovits_ref)
+            self.backends["sovits"] = Sovits(cfg.sovits_url, sovits_ref, cfg.speakers_dir,
+                                             cfg.weights_dir / "base")
         if cfg.amika_url:
             self.backends["amika"] = Amika(cfg.amika_url)
         if cfg.elevenlabs_key:

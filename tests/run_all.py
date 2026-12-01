@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import sys
 import time
 import traceback
@@ -740,6 +741,120 @@ def local_paths_come_from_env_with_repo_defaults_and_the_voice_server_gets_them(
     assert "--character" in voice_server_cmd(engine, root, 8002, "Ireil")
     keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
     assert {"VOICE_ENGINE_DIR", "SPEAKERS_DIR", "WEIGHTS_DIR", "VOICES_DIR"} <= keys
+
+
+def _speakers_dir() -> tuple[Path, Path]:
+    import json
+    import tempfile
+    root = Path(tempfile.mkdtemp(prefix="kitten-speakers-"))
+    base = root / "base"
+    base.mkdir()
+    for name in ("s1v3.ckpt", "s2Gv2ProPlus.pth"):
+        (base / name).write_bytes(b"w")
+
+    def speaker(sid, char, refs):
+        (root / "speakers" / sid / "references").mkdir(parents=True)
+        (root / "speakers" / sid / "character.json").write_text(json.dumps(char), encoding="utf-8")
+        (root / "speakers" / sid / "references" / "emotions.json").write_text(
+            json.dumps(refs), encoding="utf-8")
+        return root / "speakers" / sid
+
+    speaker("Ireil", {"character_id": "Ireil", "llm_model": "../../base/s1v3.ckpt",
+                      "vocoder_model": "../../base/s2Gv2ProPlus.pth", "language": "English"},
+            {"_note": "x", "neutral1": {"audio": "e3_01.wav", "text": "the stars hum"}})
+    yj = speaker("YJ", {"character_id": "YJ", "language": "English"},       # zero-shot, no weights named
+                 {"happy1": {"audio": "yj.wav", "text": "hi"}})
+    sakura = speaker("Sakura", {"llm_model": "Sakura.ckpt", "vocoder_model": "Sakura.pth",
+                                "language": "Chinese"},
+                     {"neutral1": {"audio": "n.wav", "text": "ni hao"}, "sad1": {"audio": "s.wav", "text": "..."}})
+    (sakura / "Sakura.ckpt").write_bytes(b"w")
+    (sakura / "Sakura.pth").write_bytes(b"w")
+    assert yj.is_dir()
+    return root / "speakers", base
+
+
+@check
+def a_speaker_folder_gives_sovits_its_clip_transcript_language_and_weights():
+    from kitten.voice import speakers
+    sp, base = _speakers_dir()
+    assert speakers.ids(sp) == ["Ireil", "Sakura", "YJ"]
+    ireil = speakers.load(sp, "Ireil", base)
+    assert ireil.ref_audio == (sp / "Ireil" / "references" / "e3_01.wav").resolve()
+    assert ireil.ref_audio.is_absolute() and ireil.prompt_text == "the stars hum"
+    assert ireil.prompt_lang == "en" and ireil.gpt_weights == (base / "s1v3.ckpt").resolve()
+    yj = speakers.load(sp, "YJ", base)                       # no neutral1: first clip; no weights: base
+    assert yj.prompt_text == "hi" and yj.sovits_weights == (base / "s2Gv2ProPlus.pth").resolve()
+    sakura = speakers.load(sp, "Sakura", base)
+    assert sakura.prompt_lang == "zh" and sakura.gpt_weights == (sp / "Sakura" / "Sakura.ckpt").resolve()
+    try:
+        speakers.load(sp, "Amika", base)
+        raise AssertionError("a missing speaker loaded")
+    except speakers.SpeakerError as err:
+        assert "Ireil" in str(err), "the error lists who is there"
+
+
+@check
+def sovits_swaps_weights_only_when_the_speaker_changes():
+    import httpx
+    from kitten.voice.tts import Sovits, VoiceError
+    sp, base = _speakers_dir()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(32000)
+        wf.writeframes(b"\0\0" * 320)
+    calls = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/tts":
+            calls.append(("tts", json.loads(req.content)))
+            return httpx.Response(200, content=buf.getvalue())
+        calls.append((req.url.path, req.url.params["weights_path"]))
+        return httpx.Response(200, json="success")
+
+    async def go():
+        s = Sovits("http://sovits", {"text_lang": "en"}, sp, base)
+        s.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        await s.speak("hello", "Ireil")
+        await s.speak("again", "Ireil")
+        await s.speak("hello", "YJ")                            # same base weights: no swap
+        await s.speak("hi", "Sakura")
+        try:
+            await s.speak("hi", "Nobody")
+            raise AssertionError("an unknown voice spoke")
+        except VoiceError:
+            pass
+        await s.close()
+
+    asyncio.run(go())
+    kinds = [c[0] for c in calls]
+    assert kinds == ["/set_gpt_weights", "/set_sovits_weights", "tts", "tts", "tts",
+                     "/set_gpt_weights", "/set_sovits_weights", "tts"], kinds
+    assert calls[5][1].endswith("Sakura.ckpt")
+    body = calls[2][1]
+    assert body["ref_audio_path"].endswith("e3_01.wav") and Path(body["ref_audio_path"]).is_absolute()
+    assert body["text_lang"] == "en" and calls[7][1]["prompt_lang"] == "zh"
+
+
+@check
+def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
+    import contextlib
+    import tempfile
+    from kitten import setup_sovits
+    from kitten.start import resolve_paths, sovits_server_cmd
+    engine = Path(tempfile.mkdtemp(prefix="kitten-engine-"))
+    cmd = sovits_server_cmd(engine, 9880)
+    assert cmd[1:5] == ["api_v2.py", "-a", "127.0.0.1", "-p"] and ".venv" in cmd[0]
+    assert resolve_paths({}, engine)["SOVITS_ENGINE_DIR"] == engine / ".weights/engine"
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert setup_sovits.main(["--dry-run", "--dir", str(engine / "gsv")]) == 0
+    text = out.getvalue()
+    assert setup_sovits.COMMIT in text and "github.com/RVC-Boss/GPT-SoVITS" in text
+    assert "mekahime" not in text.lower() and "amika" not in text.lower(), "ships without Amika"
+    keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
+    assert {"SOVITS_URL", "SOVITS_ENGINE_DIR"} <= keys
 
 
 def main() -> int:

@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # key -> (what it is, default relative to ROOT or "", asked for when missing?)
 PATHS = {
-    "VOICE_ENGINE_DIR": ("GPT-SoVITS voice server folder (has main.py and .venv)", "", True),
+    "VOICE_ENGINE_DIR": ("OpenAmika voice server folder (has main.py and .venv)", "", True),
+    "SOVITS_ENGINE_DIR": ("upstream GPT-SoVITS (api_v2.py), from python -m kitten.setup_sovits", ".weights/engine", False),
     "SPEAKERS_DIR": ("voice folders the server loads", ".weights/speakers", False),
     "WEIGHTS_DIR": ("GPT-SoVITS base and trained weights", ".weights", False),
     "VOICES_DIR": ("private voice data for training", ".voices", False),
@@ -46,6 +47,17 @@ def voice_server_cmd(engine: Path, speakers: Path, port: int, character: str = "
     if character:
         cmd += ["--character", character]
     return cmd
+
+
+def venv_python(engine: Path) -> Path:
+    """The engine's own venv python (Windows layout first)."""
+    win = engine / ".venv" / "Scripts" / "python.exe"
+    return win if win.is_file() or os.name == "nt" else engine / ".venv" / "bin" / "python"
+
+
+def sovits_server_cmd(engine: Path, port: int) -> list[str]:
+    return [str(venv_python(engine)), "api_v2.py", "-a", "127.0.0.1", "-p", str(port),
+            "-c", "GPT_SoVITS/configs/tts_infer.yaml"]
 
 
 def save_path(key: str, value: Path) -> None:
@@ -132,21 +144,41 @@ def start_voice_server(paths: dict[str, Path | None], amika_url: str, ask: bool)
         if engine is None:
             print("  --  voice server skipped (set VOICE_ENGINE_DIR in .env)")
             return
-    speakers = paths["SPEAKERS_DIR"]
+    cmd = voice_server_cmd(engine, paths["SPEAKERS_DIR"], port, os.environ.get("VOICE_CHARACTER", ""))
+    _launch("voice server", cmd, engine, ping, paths, "voice-server.log")
+
+
+def start_sovits_server(paths: dict[str, Path | None], sovits_url: str) -> None:
+    """Upstream GPT-SoVITS api_v2 for /voice sovits (Ireil, YJ, trained voices)."""
+    if not sovits_url:
+        return
+    port = urlparse(sovits_url).port or 9880
+    probe = sovits_url.rstrip("/") + "/docs"
+    if _ok(probe):
+        print(f"  ok  GPT-SoVITS already up on :{port}")
+        return
+    engine = paths["SOVITS_ENGINE_DIR"]
+    if engine is None or not (engine / "api_v2.py").is_file():
+        print(f"  --  GPT-SoVITS not installed at {engine}: run python -m kitten.setup_sovits")
+        return
+    _launch("GPT-SoVITS", sovits_server_cmd(engine, port), engine, probe, paths, "sovits.log")
+
+
+def _launch(what: str, cmd: list[str], cwd: Path, probe: str,
+            paths: dict[str, Path | None], log_name: str) -> None:
     log_dir = paths["LOG_DIR"] or ROOT / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    cmd = voice_server_cmd(engine, speakers, port, os.environ.get("VOICE_CHARACTER", ""))
-    log = open(log_dir / "voice-server.log", "w", encoding="utf-8")
+    log = open(log_dir / log_name, "w", encoding="utf-8")
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.Popen(cmd, cwd=engine, stdout=log, stderr=subprocess.STDOUT, creationflags=flags,
+    subprocess.Popen(cmd, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, creationflags=flags,
                      env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-    print(f"  ..  voice server starting on :{port} (log: {log_dir / 'voice-server.log'})")
+    print(f"  ..  {what} starting (log: {log_dir / log_name})")
     for _ in range(240):
-        if _ok(ping):
-            print("  ok  voice server ready")
+        if _ok(probe):
+            print(f"  ok  {what} ready")
             return
         time.sleep(1)
-    print("  --  voice server not ready after 4 min; see voice-server.log")
+    print(f"  --  {what} not ready after 4 min; see {log_name}")
 
 
 def main() -> int:
@@ -161,6 +193,7 @@ def main() -> int:
     start_docker()
     ensure_whisper(os.environ.get("EAR_URL", ""), os.environ.get("EAR_MODEL", ""))
     start_voice_server(paths, os.environ.get("AMIKA_URL", ""), ask=sys.stdin.isatty())
+    start_sovits_server(paths, os.environ.get("SOVITS_URL", ""))
     if "--no-bot" in sys.argv:
         return 0
     print()
