@@ -12,6 +12,14 @@
   otherwise. **Seraphim's Discord surface has the same gap:** it pins `discord.py>=2.4`
   and decodes PCM in voice_recv, so calls there either get 4017 on connect or decode
   garbage. Porting `open_dave` and `dave_session` fixes it.
+- **First live call (1 Dec 2026):** she joined and Kokoro rendered her greeting, but nobody
+  heard it and she heard nothing back. Two changes from that:
+  - When the call is E2EE (`dave_protocol_version` set) but the davey session isn't ready,
+    frames are dropped (`dave_not_ready`). They used to pass through still encrypted, decode
+    to noise, count as speech, and barge-in cut her off before she said a word.
+  - `sink.stats` counts packets by the stage they stop at, and every 5 s while they change
+    the log gets an `ears {...} | dave ...` line. `mouth` logs each clip it plays, and
+    `call` logs each barge-in. Read those first when a call goes quiet.
 - `write()` runs on discord.py's voice thread every 20 ms per speaker. It only decrypts,
   decodes and appends. All decisions happen on the 20 ms asyncio tick (from Seraphim).
 - Resampling keeps its remainder, so there's no click at packet boundaries for whisper to
