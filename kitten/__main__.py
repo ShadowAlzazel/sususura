@@ -39,7 +39,13 @@ def main() -> int:
 
     from .dress import Wardrobe
     wardrobe = Wardrobe(cfg.dress_dir, cfg.dress)
-    from .voice.sink import VOICE_AVAILABLE, VOICE_IMPORT_ERROR, davey
+    from .voice.sink import VOICE_AVAILABLE, VOICE_IMPORT_ERROR, davey_problem
+    try:
+        from importlib.metadata import version as _version
+        davey_version = _version("davey")
+    except Exception:
+        davey_version = None
+    dave_issue = davey_problem(davey_version)
     from .voice.tts import Voices
     voices = Voices(cfg, wardrobe.latest.voices, wardrobe.latest.sovits)
 
@@ -48,7 +54,7 @@ def main() -> int:
         ("brain", True, cfg.brain_name()),
         ("dress", True, f"{wardrobe.name}: versions {sorted(wardrobe.versions)}"),
         ("voice receive", VOICE_AVAILABLE, VOICE_IMPORT_ERROR or "discord-ext-voice-recv"),
-        ("DAVE (davey)", davey is not None, "pip install davey  (calls fail without it since Mar 2026)"),
+        ("DAVE (davey)", not dave_issue, dave_issue or f"davey {davey_version}"),
         ("voices", bool(voices.backends), ", ".join(voices.backends) or "none set: text only"),
     ]
     for name, ok, note in rows:

@@ -450,6 +450,16 @@ def the_sink_counts_where_call_audio_stops():
     sink.write(User(7), Data(b"secret"))
     assert sink.stats["dave_not_ready"] == 1, "encrypted frames must not reach the decoder"
 
+
+@check
+def davey_0_2_is_refused_because_its_session_never_becomes_ready():
+    assert sinkmod.davey_problem("0.1.7") == ""
+    assert "never becomes ready" in sinkmod.davey_problem("0.2.0")
+    assert sinkmod.davey_problem(None)
+    pin = next(ln for ln in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+               if ln.startswith("davey"))
+    assert "<0.2" in pin, pin
+
 @check
 def voices_only_offer_what_is_configured_and_fall_back_to_the_default():
     v = Voices(Config(kokoro_url="http://k/v1", default_voice="amika"), {"kokoro": "af_bella"}, {})
