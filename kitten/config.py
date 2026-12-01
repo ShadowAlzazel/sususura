@@ -67,6 +67,7 @@ class Config:
     # files
     dress_dir: Path = Path("dress")
     db_path: Path = Path("data/kitten.db")
+    journal_dir: Path | None = None        # JSONL copy of every turn and thought; None = off
     speakers_dir: Path = Path(".weights/speakers")  # GPT-SoVITS speaker folders (sovits backend)
     weights_dir: Path = Path(".weights")            # base/ holds the zero-shot weights
     dress: str = ""                        # dress name; empty = the only/first one
@@ -109,6 +110,7 @@ class Config:
             nudge_max_per_day=int(e("NUDGE_MAX_PER_DAY", "3")),
             dress_dir=Path(e("DRESS_DIR", "dress")),
             db_path=Path(e("DB_PATH", "data/kitten.db")),
+            journal_dir=Path(e("JOURNAL_DIR", "data/journal")) if e("JOURNAL_DIR", "data/journal") else None,
             speakers_dir=Path(e("SPEAKERS_DIR", "") or ".weights/speakers"),
             weights_dir=Path(e("WEIGHTS_DIR", "") or ".weights"),
             dress=e("DRESS", ""),

@@ -199,3 +199,19 @@
   follows every nudge rule, and is marked shared so she sends it once
   (`a_thought_colours_her_next_reply_and_a_story_is_sent_once_in_a_nudge`). `/forget` deletes the
   journal about that person too. The doctor page shows the last six entries.
+
+## journal.py
+
+- The owner wanted a copy of everything outside SQLite so a broken `kitten.db` loses nothing,
+  in the same JSONL shape as their other project: `ts, iso, session, role, content, user, origin,
+  surface, medium, room`, and on her lines `latency_ms, recalled` (note ids in the prompt),
+  `model, usage, finish, brain_notes` from the brain. `user_id` is added so `/forget` can find lines.
+- One file a month in `JOURNAL_DIR` (default `data/journal`, gitignored; blank = off). UTF-8 with
+  emoji as-is, flushed per line. Origins: `[DISCORD:TEXT|NOTE|VOICE]` for turns, `[IDLE:NUDGE]` for
+  nudges, `[IDLE:THOUGHT|PLAN|STORY]` for her journal (medium `private`).
+- Memory writes it, so every turn and thought goes through one place. A write that fails is
+  logged and dropped; the reply still goes out (`a_journal_that_cant_be_written_never_stops_a_reply`).
+- `/forget deletes, it does not soften`, so forget rewrites every file without that person's lines
+  (`every_turn_and_thought_lands_in_the_jsonl_journal_and_forget_scrubs_it_there_too`).
+- Usage: OpenAI-style servers are asked for it with `stream_options.include_usage`; Claude's comes
+  from the stream's final message. Claude never gets a temperature, which the line notes.
