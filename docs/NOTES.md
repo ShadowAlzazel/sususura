@@ -131,6 +131,11 @@
   swap reloads models (seconds); one lock keeps a swap and its `/tts` together.
   `sovits_swaps_weights_only_when_the_speaker_changes` guards it.
 - Paths sent to api_v2 are absolute, because it resolves them from its own folder.
+- First live run: `/tts` answered 400 because torchaudio 2.9 reads audio only through torchcodec
+  (not installed; needs FFmpeg DLLs on Windows). `voice/sovits_launch.py` starts upstream
+  `api_v2.py` unmodified, after pointing `torchaudio.load` at soundfile, the same fix OpenAmika
+  uses. It runs in the engine's venv, so it imports nothing from kitten. Caught by
+  `sovits_reads_reference_clips_without_torchcodec`.
 - Amika and Sakura are MekaHime packs: personal use on this PC only, never trained on, never
   bundled. A shipped Susu has only GPT-SoVITS, the base weights and the owner's own voices.
 

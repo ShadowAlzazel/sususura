@@ -56,8 +56,9 @@ def venv_python(engine: Path) -> Path:
 
 
 def sovits_server_cmd(engine: Path, port: int) -> list[str]:
-    return [str(venv_python(engine)), "api_v2.py", "-a", "127.0.0.1", "-p", str(port),
-            "-c", "GPT_SoVITS/configs/tts_infer.yaml"]
+    """api_v2.py through our launcher (torchaudio fix), run from the engine folder."""
+    return [str(venv_python(engine)), str(ROOT / "kitten" / "voice" / "sovits_launch.py"),
+            "-a", "127.0.0.1", "-p", str(port), "-c", "GPT_SoVITS/configs/tts_infer.yaml"]
 
 
 def save_path(key: str, value: Path) -> None:
