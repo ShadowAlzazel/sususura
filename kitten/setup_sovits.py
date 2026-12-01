@@ -26,10 +26,12 @@ PRETRAINED = ["chinese-hubert-base/*", "chinese-roberta-wwm-ext-large/*", "gsv-v
 EXTRA_PACKAGES = ["huggingface_hub", "resampy==0.4.3"]
 DEFAULT_URL = "http://127.0.0.1:9880"
 
+LID_URL = "https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.bin"
 FETCH_MODELS = """
 import sys, zipfile
 from pathlib import Path
 from huggingface_hub import hf_hub_download, snapshot_download
+LID_URL = %r
 engine = Path(sys.argv[1])
 snapshot_download("lj1995/GPT-SoVITS", local_dir=engine / "GPT_SoVITS" / "pretrained_models",
                   allow_patterns=sys.argv[2:])
@@ -37,11 +39,16 @@ text = engine / "GPT_SoVITS" / "text"
 if not (text / "G2PWModel").is_dir():
     z = hf_hub_download("XXXXRT/GPT-SoVITS-Pretrained", "G2PWModel.zip")
     zipfile.ZipFile(z).extractall(text)
+lid = engine / "GPT_SoVITS" / "pretrained_models" / "fast_langdetect" / "lid.176.bin"
+if not lid.is_file():                 # fastText language ID (CC-BY-SA 3.0); zh/ja prompts need it
+    import urllib.request
+    lid.parent.mkdir(parents=True, exist_ok=True)
+    urllib.request.urlretrieve(LID_URL, lid)
 import nltk
 for pkg in ("averaged_perceptron_tagger_eng", "cmudict"):
     nltk.download(pkg, quiet=True)
 print("models ok")
-"""
+""" % LID_URL
 
 
 STALE_LOCK_S = 3 * 3600

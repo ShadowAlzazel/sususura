@@ -1,4 +1,4 @@
-"""python -m kitten [--check]"""
+"""python -m kitten [--check [--all-voices]]"""
 from __future__ import annotations
 
 import asyncio
@@ -68,7 +68,8 @@ def main() -> int:
 
         async def speak_once():
             try:
-                return await voices.smoke(render.VOICE_CHECK_LINE)
+                return await voices.smoke(render.VOICE_CHECK_LINE,
+                                          every_voice="--all-voices" in sys.argv)
             finally:
                 await voices.close()
 

@@ -884,6 +884,9 @@ def check_makes_every_voice_really_speak_and_names_the_one_that_cant():
     assert asked["sovits"] == "Ireil", "no default: tries the first speaker folder"
     assert rows["voice amika"][0] is False, "no audio is a failure too"
     assert rows["voice elevenlabs"][0] is True
+    every = asyncio.run(v.smoke(render.VOICE_CHECK_LINE, every_voice=True))
+    sovits_rows = [note.split(":")[0] for name, _, note in every if name == "voice sovits"]
+    assert sovits_rows == ["Ireil", "Sakura", "YJ"], "--all-voices tries every speaker folder"
 
 
 @check
@@ -903,6 +906,7 @@ def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     text = out.getvalue()
     assert setup_sovits.COMMIT in text and "github.com/RVC-Boss/GPT-SoVITS" in text
     assert "resampy==0.4.3" in text, "upstream forgets resampy; /tts 400'd without it on the PC"
+    assert "lid.176.bin" in setup_sovits.FETCH_MODELS, "zh prompts (Amika, Sakura) need fast_langdetect"
     assert "mekahime" not in text.lower() and "amika" not in text.lower(), "ships without Amika"
     keys = {ln.split("=")[0] for ln in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()}
     assert {"SOVITS_URL", "SOVITS_ENGINE_DIR"} <= keys

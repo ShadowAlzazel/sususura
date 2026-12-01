@@ -157,5 +157,10 @@
   `two_gpt_sovits_installs_cant_run_at_once_and_a_locked_file_gets_a_retry`.
 - Upstream `requirements.txt` misses `resampy`, which `TTS.py` uses to resample reference
   clips (the second live 400). The requirements step adds `resampy==0.4.3`, OpenAmika's pin.
+- The third live miss: `fast_langdetect/lid.176.bin` (fastText language ID, CC-BY-SA 3.0) wasn't
+  in `pretrained_models`, so any speaker with a Chinese prompt (Amika, Sakura) failed. The
+  model step downloads it from fastText's own URL.
+- `python -m kitten --check --all-voices` speaks through every speaker folder on sovits and
+  amika, which is how that one was found.
 - Every step is safe to repeat. `gpt_sovits_installs_pinned_and_starts_from_its_own_folder`
   checks the pin and that nothing in it names Amika or MekaHime.
