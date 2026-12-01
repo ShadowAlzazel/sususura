@@ -1,0 +1,169 @@
+"""Memory: one small SQLite file. People, what was said, and what she knows about them."""
+from __future__ import annotations
+
+import sqlite3
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+DAY = 86_400.0
+NOTE_TTL = 60 * DAY          # Seraphim's "user" layer decays at 60d too
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS people (
+    user_id      INTEGER PRIMARY KEY,
+    name         TEXT NOT NULL,
+    dress        INTEGER,                 -- dress version they're pinned to
+    voice        TEXT,                    -- backend: kokoro | sovits | amika | elevenlabs
+    voice_id     TEXT,                    -- voice within that backend
+    nudges       INTEGER NOT NULL DEFAULT 0,
+    calls        INTEGER NOT NULL DEFAULT 0,  -- may she offer calls on her own?
+    quiet_from   INTEGER NOT NULL DEFAULT 23, -- local hour
+    quiet_to     INTEGER NOT NULL DEFAULT 9,
+    tz_offset    INTEGER NOT NULL DEFAULT 0,  -- hours from UTC
+    last_seen    REAL NOT NULL DEFAULT 0,
+    last_nudge   REAL NOT NULL DEFAULT 0,
+    dm_channel   INTEGER
+);
+CREATE TABLE IF NOT EXISTS turns (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    place    INTEGER NOT NULL,            -- channel id
+    user_id  INTEGER NOT NULL,            -- whose conversation (0 = hers)
+    role     TEXT NOT NULL,               -- user | assistant
+    text     TEXT NOT NULL,
+    medium   TEXT NOT NULL DEFAULT 'text',
+    at       REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS turns_place ON turns(place, id);
+CREATE TABLE IF NOT EXISTS notes (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id  INTEGER NOT NULL,
+    text     TEXT NOT NULL,
+    at       REAL NOT NULL,
+    hits     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS notes_user ON notes(user_id);
+CREATE TABLE IF NOT EXISTS nudge_log (user_id INTEGER, at REAL);
+"""
+
+
+@dataclass
+class Person:
+    user_id: int
+    name: str
+    dress: int | None
+    voice: str | None
+    voice_id: str | None
+    nudges: bool
+    calls: bool
+    quiet_from: int
+    quiet_to: int
+    tz_offset: int
+    last_seen: float
+    last_nudge: float
+    dm_channel: int | None
+
+    def local_hour(self, now: float | None = None) -> int:
+        return int(((now or time.time()) / 3600 + self.tz_offset) % 24)
+
+    def quiet(self, now: float | None = None) -> bool:
+        h = self.local_hour(now)
+        a, b = self.quiet_from, self.quiet_to
+        return (a <= h or h < b) if a > b else (a <= h < b)
+
+
+class Memory:
+    def __init__(self, path: Path | str):
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+
+    # ---------------------------------------------------------------- people
+
+    def person(self, user_id: int, name: str = "", dress: int | None = None) -> Person:
+        row = self.db.execute("SELECT * FROM people WHERE user_id=?", (user_id,)).fetchone()
+        if row is None:
+            self.db.execute("INSERT INTO people(user_id, name, dress) VALUES (?,?,?)",
+                            (user_id, name or str(user_id), dress))
+            self.db.commit()
+            row = self.db.execute("SELECT * FROM people WHERE user_id=?", (user_id,)).fetchone()
+        elif name and row["name"] != name:
+            self.set(user_id, name=name)
+            row = self.db.execute("SELECT * FROM people WHERE user_id=?", (user_id,)).fetchone()
+        return Person(**{k: row[k] for k in row.keys()} | {
+            "nudges": bool(row["nudges"]), "calls": bool(row["calls"])})
+
+    _SETTABLE = {"name", "dress", "voice", "voice_id", "nudges", "calls", "quiet_from",
+                 "quiet_to", "tz_offset", "last_seen", "last_nudge", "dm_channel"}
+
+    def set(self, user_id: int, **fields) -> None:
+        bad = set(fields) - self._SETTABLE
+        if bad:
+            raise KeyError(f"not settable: {bad}")
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE people SET {cols} WHERE user_id=?", (*fields.values(), user_id))
+        self.db.commit()
+
+    def people(self) -> list[Person]:
+        ids = [r[0] for r in self.db.execute("SELECT user_id FROM people")]
+        return [self.person(i) for i in ids]
+
+    def forget(self, user_id: int) -> None:
+        """Everything about this person goes. No soft delete."""
+        for table in ("turns", "notes", "nudge_log", "people"):
+            self.db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+        self.db.commit()
+
+    # ----------------------------------------------------------------- turns
+
+    def say(self, place: int, user_id: int, role: str, text: str, medium: str = "text") -> None:
+        self.db.execute("INSERT INTO turns(place,user_id,role,text,medium,at) VALUES (?,?,?,?,?,?)",
+                        (place, user_id, role, text, medium, time.time()))
+        self.db.commit()
+
+    def recent(self, place: int, limit: int = 24) -> list[sqlite3.Row]:
+        rows = self.db.execute(
+            "SELECT * FROM turns WHERE place=? ORDER BY id DESC LIMIT ?", (place, limit)).fetchall()
+        return rows[::-1]
+
+    def turns_since(self, user_id: int, since: float) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT * FROM turns WHERE user_id=? AND at>? ORDER BY id", (user_id, since)).fetchall()
+
+    # ----------------------------------------------------------------- notes
+
+    def note(self, user_id: int, text: str) -> bool:
+        text = text.strip(" -•\t")
+        if len(text) < 4:
+            return False
+        dup = self.db.execute("SELECT id FROM notes WHERE user_id=? AND lower(text)=lower(?)",
+                              (user_id, text)).fetchone()
+        if dup:
+            self.db.execute("UPDATE notes SET at=?, hits=hits+1 WHERE id=?", (time.time(), dup[0]))
+        else:
+            self.db.execute("INSERT INTO notes(user_id,text,at) VALUES (?,?,?)",
+                            (user_id, text, time.time()))
+        self.db.commit()
+        return not dup
+
+    def notes(self, user_id: int, limit: int = 15) -> list[str]:
+        """Freshest and most-reinforced first; anything older than the TTL is gone."""
+        cutoff = time.time() - NOTE_TTL
+        self.db.execute("DELETE FROM notes WHERE user_id=? AND at<?", (user_id, cutoff))
+        rows = self.db.execute(
+            "SELECT text FROM notes WHERE user_id=? ORDER BY hits DESC, at DESC LIMIT ?",
+            (user_id, limit)).fetchall()
+        return [r[0] for r in rows]
+
+    # ---------------------------------------------------------------- nudges
+
+    def nudged(self, user_id: int) -> None:
+        now = time.time()
+        self.db.execute("INSERT INTO nudge_log VALUES (?,?)", (user_id, now))
+        self.db.execute("UPDATE people SET last_nudge=? WHERE user_id=?", (now, user_id))
+        self.db.commit()
+
+    def nudges_today(self, user_id: int) -> int:
+        return self.db.execute("SELECT count(*) FROM nudge_log WHERE user_id=? AND at>?",
+                               (user_id, time.time() - DAY)).fetchone()[0]

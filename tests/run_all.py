@@ -1,0 +1,376 @@
+"""Every offline check. No Discord, no model, no network: python tests/run_all.py"""
+from __future__ import annotations
+
+import asyncio
+import io
+import sys
+import time
+import traceback
+import wave
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from kitten import render                                    # noqa: E402
+from kitten.brain import ThinkFilter                         # noqa: E402
+from kitten.config import Config                             # noqa: E402
+from kitten.dress import Wardrobe                            # noqa: E402
+from kitten.games import Game, Table, rps_round              # noqa: E402
+from kitten.heart import Heart                               # noqa: E402
+from kitten.memory import Memory                             # noqa: E402
+from kitten.nudges import may_nudge                          # noqa: E402
+from kitten.voice import sink as sinkmod                     # noqa: E402
+from kitten.voice.tts import Voices, decode_wav, to_discord  # noqa: E402
+
+CHECKS = []
+
+
+def check(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+class ScriptedBrain:
+    """Streams a fixed reply in small pieces; remembers what it was asked."""
+
+    def __init__(self, *replies: str):
+        self.replies = list(replies)
+        self.asked: list[list[dict]] = []
+
+    async def stream(self, messages, **kw):
+        self.asked.append(messages)
+        text = self.replies.pop(0) if self.replies else "mrrp"
+        for i in range(0, len(text), 3):
+            yield text[i:i + 3]
+            await asyncio.sleep(0)
+
+    async def complete(self, messages, **kw):
+        return "".join([p async for p in self.stream(messages)])
+
+
+def heart(*replies) -> Heart:
+    return Heart(ScriptedBrain(*replies), Memory(":memory:"), Wardrobe(ROOT / "dress"))
+
+
+# ------------------------------------------------------------------ dress
+
+@check
+def dress_loads_and_pins_people_to_the_version_they_met():
+    h = heart()
+    assert h.wardrobe.latest.name == "Susu"
+    p = h.meet(1, "sam")
+    assert p.dress == h.wardrobe.latest.version
+    assert h.dress_for(p).tag == "susu.v1"
+
+
+@check
+def dress_refuses_a_file_whose_name_and_version_disagree(tmp=Path("/tmp/kitten-dress-test")):
+    tmp.mkdir(exist_ok=True)
+    src = (ROOT / "dress" / "susu.v1.toml").read_text()
+    (tmp / "susu.v2.toml").write_text(src)                     # says version = 1 inside
+    try:
+        Wardrobe(tmp)
+    except ValueError:
+        return
+    finally:
+        (tmp / "susu.v2.toml").unlink()
+    raise AssertionError("mismatched dress version was accepted")
+
+
+# ----------------------------------------------------------------- render
+
+@check
+def texts_split_a_reply_into_a_few_messages_like_a_person():
+    msgs = render.texts("omg hi\n\nwait\nyou're back\nwhere were u\nalso snacks??")
+    assert msgs == ["omg hi", "wait", "you're back", "where were u also snacks??"], msgs
+    long = render.texts("a " * 1500)
+    assert all(len(m) <= render.DISCORD_LIMIT for m in long)
+
+
+@check
+def speakable_strips_what_a_tts_would_read_out_loud():
+    s = render.speakable("*purrs* hiii :3 🐱 check https://x.y **now** <:cat:123>")
+    assert s == "hiii check a link now", repr(s)
+
+
+@check
+def the_system_prompt_carries_boundaries_last_and_voice_style_on_calls():
+    h = heart()
+    p = h.meet(1, "sam")
+    d = h.dress_for(p)
+    voice = render.system(d, p, ["has a cat named Bean"], place="dm", medium=render.VOICE, activity="Minecraft")
+    assert "voice call" in voice and "Bean" in voice and "Minecraft" in voice
+    assert voice.rstrip().endswith(d.boundaries)
+    assert d.text_style not in voice
+
+
+@check
+def think_tags_never_reach_her_reply_even_split_across_pieces():
+    f = ThinkFilter()
+    out = "".join(f.feed(p) for p in ["hi <thi", "nk>secret plan</th", "ink> there", " :3"]) + f.flush()
+    assert out == "hi  there :3", repr(out)
+
+
+# ----------------------------------------------------------------- memory
+
+@check
+def forget_removes_every_trace_of_a_person():
+    m = Memory(":memory:")
+    m.person(5, "kit")
+    m.say(99, 5, "user", "hi")
+    m.note(5, "likes ramen")
+    m.nudged(5)
+    m.forget(5)
+    for t in ("people", "turns", "notes", "nudge_log"):
+        assert m.db.execute(f"SELECT count(*) FROM {t} WHERE user_id=5").fetchone()[0] == 0, t
+
+
+@check
+def notes_dedupe_and_reinforce_instead_of_piling_up():
+    m = Memory(":memory:")
+    assert m.note(1, "- plays Valorant")
+    assert not m.note(1, "plays valorant")
+    m.note(1, "has a dog")
+    assert m.notes(1)[0] == "plays Valorant"
+
+
+@check
+def quiet_hours_wrap_past_midnight():
+    m = Memory(":memory:")
+    p = m.person(1, "a")                    # 23 -> 9, UTC
+    day = 1_700_000_000 - (1_700_000_000 % 86400)
+    assert p.quiet(day + 23.5 * 3600) and p.quiet(day + 2 * 3600)
+    assert not p.quiet(day + 12 * 3600)
+
+
+# ------------------------------------------------------------------ heart
+
+@check
+def a_reply_is_recorded_on_both_sides_and_history_feeds_the_next_turn():
+    async def go():
+        h = heart("hiii sam!!", "you said hi already silly")
+        p = h.meet(1, "sam")
+        assert await h.say_once(p, 10, "hi") == "hiii sam!!"
+        await h.say_once(p, 10, "hi again")
+        roles = [m["role"] for m in h.brain.asked[1]]
+        assert roles == ["system", "user", "assistant", "user"], roles
+    asyncio.run(go())
+
+
+@check
+def server_turns_carry_the_speakers_name_dms_dont():
+    async def go():
+        h = heart("a", "b")
+        p = h.meet(1, "sam")
+        await h.say_once(p, 10, "yo", server=True)
+        await h.say_once(p, 11, "yo")
+        assert h.memory.recent(10)[0]["text"] == "sam: yo"
+        assert h.memory.recent(11)[0]["text"] == "yo"
+    asyncio.run(go())
+
+
+@check
+def a_barged_in_reply_keeps_only_what_she_actually_said():
+    async def go():
+        h = heart("one two three four five six")
+        p = h.meet(1, "sam")
+        stream = h.reply(p, 10, "talk")
+        got = ""
+        async for piece in stream:
+            got += piece
+            if len(got) >= 6:
+                break
+        await stream.aclose()
+        said = [r["text"] for r in h.memory.recent(10) if r["role"] == "assistant"]
+        assert said == [got], (said, got)
+    asyncio.run(go())
+
+
+@check
+def note_taking_files_new_facts_and_skips_none():
+    async def go():
+        h = heart("ok", "- has a cat named Bean\n- likes horror games", "NONE")
+        p = h.meet(1, "sam")
+        await h.say_once(p, 10, "my cat bean says hi")
+        assert await h.take_notes(p) == ["has a cat named Bean", "likes horror games"]
+        assert await h.take_notes(p) == []
+    asyncio.run(go())
+
+
+# ------------------------------------------------------------------ games
+
+@check
+def rps_keeps_score_from_their_side():
+    import random
+    g = Game("rps")
+    mine, result = rps_round(g, "rock", random.Random(3))
+    expect = {"scissors": "win", "paper": "lose", "rock": "tie"}[mine]
+    assert result == expect and sum(g.score.values()) == (0 if result == "tie" else 1)
+
+
+@check
+def a_game_left_alone_for_half_an_hour_ends_itself():
+    t = Table()
+    g = t.start(1, Game("wyr"))
+    g.touched = time.time() - 31 * 60
+    assert t.get(1) is None
+
+
+# ----------------------------------------------------------------- nudges
+
+@check
+def nudges_respect_opt_in_quiet_hours_caps_and_gaps():
+    cfg = Config(nudge_min_gap_h=6, nudge_max_per_day=2)
+    m = Memory(":memory:")
+    noon = 1_700_000_000 - (1_700_000_000 % 86400) + 12 * 3600
+    p = m.person(1, "a")
+    assert not may_nudge(cfg, p, m, now=noon), "opted out by default"
+    m.set(1, nudges=1, last_seen=noon - 5 * 3600)
+    assert may_nudge(cfg, m.person(1), m, now=noon)
+    assert not may_nudge(cfg, m.person(1), m, now=noon + 13 * 3600), "1am is quiet"
+    m.set(1, last_nudge=noon - 3600)
+    assert not may_nudge(cfg, m.person(1), m, now=noon), "too soon after the last one"
+    m.set(1, last_seen=noon - 60, last_nudge=0)
+    assert not may_nudge(cfg, m.person(1), m, now=noon), "we were just talking"
+    assert may_nudge(cfg, m.person(1), m, activity="Minecraft", now=noon), "a game starting is news"
+
+
+# ------------------------------------------------------------------ voice
+
+@check
+def tts_audio_becomes_48k_stereo_for_discord():
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(24_000)
+        wf.writeframes(np.zeros(24_000, dtype="<i2").tobytes())
+    pcm, sr = decode_wav(buf.getvalue())
+    assert sr == 24_000 and pcm.size == 24_000
+    out = to_discord(pcm, sr)
+    assert len(out) == 48_000 * 2 * 2           # one second, 2 channels, 2 bytes
+
+
+@check
+def downsampling_carries_the_remainder_so_packets_dont_click():
+    class St:
+        residual = sinkmod.EMPTY
+    st = St()
+    total = 0
+    for _ in range(7):                            # 7 packets of 20 ms, 960 frames stereo
+        total += sinkmod.downsample(np.zeros(961 * 2, dtype="<i2").tobytes(), st).size
+    assert total == (961 * 7) // 3 and st.residual.size == (961 * 7) % 3
+
+
+@check
+def dave_frames_are_opened_dropped_or_passed_through():
+    class Sess:
+        ready = True
+        def __init__(self, passthrough):
+            self.pt = passthrough
+        def decrypt(self, uid, mt, data):
+            if data.startswith(b"E"):
+                return data[1:]
+            raise ValueError("not encrypted")
+        def can_passthrough(self, uid):
+            return self.pt
+    assert sinkmod.open_dave(Sess(False), 1, b"Eopus") == b"opus"
+    assert sinkmod.open_dave(Sess(False), 1, b"plain") is None
+    assert sinkmod.open_dave(Sess(True), 1, b"plain") == b"plain"
+    assert sinkmod.open_dave(None, 1, b"plain") == b"plain"
+
+    class Conn:
+        dave_protocol_version = 0
+        dave_session = Sess(False)
+    class VC:
+        _connection = Conn()
+    assert sinkmod.dave_session(VC()) is None, "no protocol version means no E2EE on this call"
+
+
+@check
+def voices_only_offer_what_is_configured_and_fall_back_to_the_default():
+    v = Voices(Config(kokoro_url="http://k/v1", default_voice="amika"), {"kokoro": "af_bella"}, {})
+    assert list(v.backends) == ["kokoro"] and v.default == "kokoro"
+    backend, vid = v.pick("elevenlabs", None)
+    assert backend.name == "kokoro" and vid == "af_bella"
+    assert Voices(Config(), {}, {}).pick(None, None) == (None, "")
+
+
+@check
+def the_mouth_plays_in_order_and_barge_in_drops_the_queue():
+    from kitten.voice.mouth import Mouth
+
+    class SlowVoice:
+        name = "fake"
+        async def speak(self, text, vid):
+            await asyncio.sleep(0.01 if text != "one" else 0.05)   # later ones finish first
+            return np.full(240, len(text), dtype="<i2"), 24_000
+        async def close(self): ...
+
+    class VC:
+        def __init__(self):
+            self.played, self._playing = [], False
+        def is_connected(self): return True
+        def is_playing(self): return self._playing
+        def stop(self): self._playing = False
+        def play(self, source, after):
+            self.played.append(np.frombuffer(source.read(), dtype="<i2")[0])
+            loop = asyncio.get_running_loop()
+            loop.call_later(0.01, after, None)
+
+    async def go():
+        m, vc = Mouth(SlowVoice()), VC()
+        await m.attach(vc)
+        for s in ("one", "three", "seven"):
+            await m.say(s)
+        await asyncio.sleep(0.2)
+        assert vc.played == [3, 5, 5], vc.played           # by length of text, in the order said
+        await m.say("never")
+        m.stop()
+        await asyncio.sleep(0.1)
+        assert len(vc.played) == 3, "barge-in should have dropped 'never'"
+        await m.close()
+    asyncio.run(go())
+
+
+# ---------------------------------------------------------------- surface
+
+@check
+def the_discord_surface_builds_without_connecting():
+    from kitten.bot import Kitten
+    from kitten.voice.ear import Ear
+    cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2)
+    async def go():
+        bot = Kitten(cfg, heart(), Voices(cfg, {}, {}), Ear("http://e/v1", "m"))
+        names = {c.name for c in bot.tree.get_commands()}
+        assert names == {"call", "hangup", "play", "voice", "settings", "notes", "forget", "dress"}, names
+        await bot.close()
+    asyncio.run(go())
+
+
+@check
+def call_rooms_get_a_safe_readable_name():
+    from kitten.voice.call import room_name
+    assert room_name("Susu", "xX Sam!! Xx") == "📞 susu-xx-sam-xx"
+    assert room_name("Susu", "🌸🌸") == "📞 susu-you"
+
+
+def main() -> int:
+    bad = 0
+    for fn in CHECKS:
+        try:
+            fn()
+            print(f"  ok  {fn.__name__}")
+        except Exception:
+            bad += 1
+            print(f"  FAIL {fn.__name__}")
+            traceback.print_exc()
+    print(f"\n{len(CHECKS) - bad}/{len(CHECKS)} green")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

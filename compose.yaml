@@ -1,0 +1,18 @@
+# Her local ears and voice, both on CPU. `docker compose up -d`, then `python -m kitten`.
+# GPU? swap to ghcr.io/remsky/kokoro-fastapi-gpu:latest and speaches :latest-cuda.
+services:
+  kokoro:            # voice  -> KOKORO_URL=http://127.0.0.1:8880/v1
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    ports: ["127.0.0.1:8880:8880"]
+    restart: unless-stopped
+
+  speaches:          # ears   -> EAR_URL=http://127.0.0.1:8000/v1
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      WHISPER__MODEL: Systran/faster-whisper-small
+    volumes: ["hf-cache:/home/ubuntu/.cache/huggingface/hub"]
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

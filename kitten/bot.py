@@ -1,0 +1,167 @@
+"""The Discord surface: DMs and mentions in, texts out; calls; turns she starts herself."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+import discord
+
+from . import render
+from .brain import BrainError
+from .heart import Heart
+from .voice.call import Phone
+
+logger = logging.getLogger("kitten.bot")
+DEBOUNCE_S = 1.4           # people send three messages in a row; answer them together
+STRANGER_REPEAT_S = 3600
+
+
+class Kitten(discord.Client):
+    def __init__(self, cfg, heart: Heart, voices, ear):
+        intents = discord.Intents.default()
+        intents.dm_messages = True
+        intents.voice_states = True
+        intents.members = cfg.presence      # privileged; only needed to see games
+        intents.presences = cfg.presence
+        super().__init__(intents=intents)
+        self.cfg = cfg
+        self.heart = heart
+        self.voices = voices
+        self.phone = Phone(self, heart, voices, ear, cfg)
+        self._pending: dict[int, list[discord.Message]] = {}
+        self._timers: dict[int, asyncio.Task] = {}
+        self._locks: dict[int, asyncio.Lock] = {}
+        self._strangers: dict[int, float] = {}
+        self._was_playing: dict[int, str] = {}
+        from .commands import build_tree
+        self.tree = build_tree(self)
+
+    async def setup_hook(self) -> None:
+        await self.tree.sync()
+        from .nudges import nudge_loop
+        self.loop.create_task(nudge_loop(self), name="nudges")
+
+    async def on_ready(self) -> None:
+        dress = self.heart.wardrobe.latest
+        logger.info("%s (%s) is awake as %s; voices: %s", self.user, self.user.id, dress.tag,
+                    ", ".join(self.voices.backends) or "none (text only)")
+        await self.change_presence(activity=discord.CustomActivity(name="napping on your keyboard"))
+
+    # ------------------------------------------------------------- helpers
+
+    @property
+    def home(self) -> discord.Guild | None:
+        return self.get_guild(self.cfg.home_guild_id)
+
+    async def home_member(self, user_id: int) -> discord.Member | None:
+        g = self.home
+        if g is None:
+            return None
+        m = g.get_member(user_id)
+        if m is None:
+            try:
+                m = await g.fetch_member(user_id)
+            except discord.HTTPException:
+                return None
+        return m
+
+    def activity_of(self, user_id: int) -> str | None:
+        g = self.home
+        m = g.get_member(user_id) if g else None
+        for a in (m.activities if m else ()):
+            if a.type == discord.ActivityType.playing and a.name:
+                return a.name
+        return None
+
+    async def send_texts(self, channel, reply: str, *, view: discord.ui.View | None = None) -> None:
+        msgs = render.texts(reply)
+        for i, m in enumerate(msgs):
+            if i:
+                async with channel.typing():
+                    await asyncio.sleep(render.typing_delay(m))
+            last = i == len(msgs) - 1
+            await channel.send(m, view=view if last and view else discord.utils.MISSING,
+                               allowed_mentions=discord.AllowedMentions.none())
+
+    # ------------------------------------------------------------- messages
+
+    async def on_message(self, msg: discord.Message) -> None:
+        if msg.author.bot or not msg.content.strip():
+            return
+        dm = isinstance(msg.channel, discord.DMChannel)
+        mentioned = self.user in msg.mentions or (
+            msg.reference and isinstance(msg.reference.resolved, discord.Message)
+            and msg.reference.resolved.author == self.user)
+        if not (dm or mentioned):
+            return
+        if not self.cfg.allows(msg.author.id):
+            await self._stranger(msg, dm)
+            return
+        self._pending.setdefault(msg.channel.id, []).append(msg)
+        old = self._timers.get(msg.channel.id)
+        if old and not old.done():
+            old.cancel()
+        self._timers[msg.channel.id] = asyncio.create_task(self._after_pause(msg.channel.id))
+
+    async def _after_pause(self, place: int) -> None:
+        try:
+            await asyncio.sleep(DEBOUNCE_S)
+        except asyncio.CancelledError:
+            return
+        lock = self._locks.setdefault(place, asyncio.Lock())
+        async with lock:
+            batch = self._pending.pop(place, [])
+            if batch:
+                await self._answer(batch)
+
+    async def _answer(self, batch: list[discord.Message]) -> None:
+        first = batch[-1]
+        channel, author = first.channel, first.author
+        server = not isinstance(channel, discord.DMChannel)
+        text = "\n".join(_clean(m, self.user) for m in batch)
+        person = self.heart.meet(author.id, getattr(author, "display_name", author.name))
+        if not server:
+            self.heart.memory.set(author.id, dm_channel=channel.id)
+        try:
+            async with channel.typing():
+                reply = await self.heart.say_once(person, channel.id, text, server=server,
+                                                  activity=self.activity_of(author.id))
+        except BrainError as err:
+            logger.error("brain: %s", err)
+            await channel.send("*(mrrp... my brain lagged, try again in a sec)*")
+            return
+        if reply:
+            await self.send_texts(channel, reply)
+
+    async def _stranger(self, msg: discord.Message, dm: bool) -> None:
+        last = self._strangers.get(msg.author.id, 0)
+        if not dm or time.time() - last < STRANGER_REPEAT_S:
+            return
+        self._strangers[msg.author.id] = time.time()
+        await msg.channel.send(
+            "hii! i only chat with friends my owner added :3\n"
+            f"if that should be you, send them this id: `{msg.author.id}`")
+
+    # ---------------------------------------------------------------- voice
+
+    async def on_voice_state_update(self, member, before, after) -> None:
+        if member.bot:
+            return
+        await self.phone.presence_changed(member)
+
+    # ------------------------------------------------------------- presence
+
+    async def on_presence_update(self, before: discord.Member, after: discord.Member) -> None:
+        if not self.cfg.allows(after.id) or after.guild.id != self.cfg.home_guild_id:
+            return
+        now = self.activity_of(after.id)
+        was = self._was_playing.get(after.id)
+        self._was_playing[after.id] = now or ""
+        if now and now != was:
+            from .nudges import maybe_nudge
+            await maybe_nudge(self, after.id, activity=now)
+
+
+def _clean(msg: discord.Message, me) -> str:
+    return msg.content.replace(f"<@{me.id}>", "").replace(f"<@!{me.id}>", "").strip()

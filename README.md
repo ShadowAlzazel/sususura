@@ -1,0 +1,94 @@
+# sususura
+
+**Susu** is the e-kitten of [sususura.online](https://sususura.online): a small Discord companion. She texts you in DMs, plays pretend games with you, notices what
+you're playing, and calls you with a cute voice.
+
+Her default dress is a sleepy-chaotic catgirl. Rewrite her in
+`dress/susu.v1.toml`.
+
+Built from pieces of my other projects:
+
+| from | what |
+|---|---|
+| **Seraphim** | the brain (`heart.py`) knows nothing about Discord; every prompt lives in `render.py`; the call sink (early endpointing, partial transcripts during pauses, barge-in); her thoughts never reach her reply |
+| **OpenAmika** | allow-list and the "tell strangers their id" reply; turns she starts herself; the GPT-SoVITS voice server as a backend |
+| **AIRI** | the idea of a Discord voice companion with a pluggable TTS pipeline |
+| **Null Colony / Numen** | the persona is a versioned **dress**. Each person stays on the version they met until `/dress upgrade` |
+
+## What she does
+
+- **Texts.** DM her or @mention her. She waits about 1.4 s so a burst of messages is answered
+  together, then replies in short separate messages with a typing delay, like a person.
+- **Calls.** `/call`, or the 📞 button she sometimes sends. **Discord bots can't ring a DM call**
+  (the API has none), so she opens a private voice room in her home server, joins it, and sends
+  you the link. If you're already in voice there, she pulls you in. She hangs up 60 s after you
+  leave. Talking over her interrupts her.
+- **Plays.** `/play` covers `pretend` ("we're playing Valorant": she narrates her side),
+  `20 questions`, `would you rather` and `rock paper scissors` (with buttons). A game ends
+  itself after 30 idle minutes.
+- **Notices.** With `PRESENCE=true` she sees when a friend starts a game and may DM them
+  about it.
+- **Starts conversations.** Only if you opt in with `/settings nudges:true`. She respects
+  quiet hours, a daily cap (3), and a gap (6 h), and won't nudge someone she just talked to.
+- **Remembers.** Every 8 turns she writes down new facts about you. Notes fade after 60 days
+  unless they come up again. `/notes` shows them, and `/forget` deletes everything about you.
+- **Voices per person.** `/voice backend:kokoro voice_id:af_sky`. Each friend picks theirs.
+
+## Setup
+
+1. **Discord app.** Create one at <https://discord.com/developers/applications>. Under Bot, copy
+   the token. Turn on *Presence* and *Server Members* intents only if you want `PRESENCE=true`.
+   She doesn't need *Message Content*: DMs and @mentions are readable without it.
+2. **Invite her** to her home server with the `bot` and `applications.commands` scopes and
+   permissions `53562448` (View, Send, History, Reactions, Embeds, Manage Channels, Connect,
+   Speak, Move Members, Voice Activity). Discord only lets her DM people who share a server
+   with her, so friends join this server.
+3. **Ears and voice.** Run `docker compose up -d` for Kokoro (voice) and speaches (whisper),
+   both on CPU. Add GPT-SoVITS, OpenAmika's server or ElevenLabs in `.env` if you have them.
+   You also need **opus** installed (`apt install libopus0` / `brew install opus`; on Windows
+   discord.py ships it).
+4. **Run her:**
+   ```bash
+   python -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   cp .env.example .env        # fill it in
+   python -m kitten --check    # every row should say ok
+   python -m kitten
+   ```
+
+## Layout
+
+```
+kitten/
+  heart.py      who she is when she answers (no Discord in here)
+  render.py     every prompt, format and regex
+  brain.py      OpenAI-compatible streaming; drops <think> blocks
+  memory.py     SQLite: people, turns, notes, nudge log
+  dress.py      versioned persona files
+  games.py      pretend-play scenes + rock-paper-scissors
+  nudges.py     turns she starts herself, and the rules that hold her back
+  bot.py        the Discord surface: DMs, mentions, presence
+  commands.py   slash commands and buttons
+  voice/
+    sink.py     call audio in: DAVE decrypt, opus decode, endpointing
+    ear.py      speech to text
+    tts.py      kokoro | sovits | amika | elevenlabs
+    mouth.py    sentences out, synthesized one ahead
+    call.py     the "phone": private room, greeting, barge-in, hang-up
+dress/susu.v1.toml
+tests/run_all.py   offline checks, no Discord/model/network
+```
+
+## Limits worth knowing
+
+- **One call at a time per server.** Discord lets a bot sit in one voice channel per guild. To
+  take more calls at once, give her more home servers (not built yet).
+- **Voice receive isn't officially supported by Discord.** It works through
+  `discord-ext-voice-recv`. Since March 2026 every call is DAVE end-to-end encrypted, and that
+  library only removes the transport layer, so `voice/sink.py` decrypts the DAVE layer itself
+  with the connection's `davey` session. This path has offline checks but hasn't been tested on
+  a live call yet. If she hears nothing, check `sink.dropped` in the logs first.
+- **Memory is small on purpose:** recent turns plus notes, no embeddings. If she outgrows it,
+  Seraphim's hippo is the next step.
+
+Per Aspera, Ad Astra.

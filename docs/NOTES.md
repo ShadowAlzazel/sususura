@@ -1,0 +1,46 @@
+# Notes: why things are the way they are
+
+## voice/sink.py
+
+- **DAVE.** Discord has required end-to-end encrypted voice since 1 March 2026.
+  discord.py 2.7 + `davey` handles *sending* and the MLS handshake. `discord-ext-voice-recv`
+  (0.5.x) strips only the transport encryption, so the opus it hands a sink is still a DAVE
+  frame. The sink asks for opus (`wants_opus = True`), runs
+  `vc._connection.dave_session.decrypt(user_id, MediaType.audio, frame)`, then decodes with
+  its own per-speaker `discord.opus.Decoder`. If a frame fails to decrypt, it's allowed
+  through only when davey says that user is in passthrough (during a transition), and dropped
+  otherwise. **Seraphim's Discord surface has the same gap:** it pins `discord.py>=2.4`
+  and decodes PCM in voice_recv, so calls there either get 4017 on connect or decode
+  garbage. Porting `open_dave` and `dave_session` fixes it.
+- `write()` runs on discord.py's voice thread every 20 ms per speaker. It only decrypts,
+  decodes and appends. All decisions happen on the 20 ms asyncio tick (from Seraphim).
+- Resampling keeps its remainder, so there's no click at packet boundaries for whisper to
+  hear as noise (from Seraphim).
+
+## voice/mouth.py
+
+- `discord.PCMAudio` returns `b""` for a last frame shorter than 20 ms, which ends playback
+  there. Every clip lost its tail, and clips under 20 ms played nothing. `whole_frames`
+  pads with silence. Caught by `the_mouth_plays_in_order_and_barge_in_drops_the_queue`.
+- Synthesis starts when a sentence is *said*, not when it is *played*, so sentence 2 is
+  rendering while sentence 1 plays.
+
+## render.py
+
+- `**bold**` used to be eaten by the `*action*` stripper, so "check **now**" was spoken as
+  "check". Bold is unwrapped first. Caught by `speakable_strips_what_a_tts_would_read_out_loud`.
+
+## bot.py
+
+- No Message Content intent: DMs and messages that @mention her include content without it
+  (OpenAmika does the same). Presence and Members are privileged and only turned on with
+  `PRESENCE=true`.
+- Debounce of 1.4 s: people send "hi" / "wait" / "u there" as three messages. Answering each
+  one feels like a bot.
+
+## voice/call.py
+
+- There is no API for a bot to place a DM call. A "call" is a private 2-person voice room in
+  the home server. Bots can join one voice channel per guild, hence one call at a time.
+- The bot's own overwrite doesn't include `manage_channels`. Granting that in an overwrite
+  can require Manage Roles. Guild-level Manage Channels is enough to create and delete rooms.

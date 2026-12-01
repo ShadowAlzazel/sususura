@@ -1,0 +1,112 @@
+"""Everything she reads from the environment, in one place."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _ids(raw: str) -> set[int]:
+    return {int(x) for x in raw.replace(" ", "").split(",") if x.strip().isdigit()}
+
+
+def _bool(raw: str | None, default: bool) -> bool:
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass
+class Config:
+    # discord
+    token: str = ""
+    home_guild_id: int = 0                 # where call rooms are made
+    call_category_id: int = 0              # optional category for call rooms
+    allowed: set[int] = field(default_factory=set)
+    owner_id: int = 0
+    presence: bool = False                 # see what friends are playing (privileged intents)
+
+    # brain: any OpenAI-compatible chat endpoint (OpenRouter, Ollama, LM Studio, ...)
+    brain_url: str = "https://openrouter.ai/api/v1"
+    brain_key: str = ""
+    brain_model: str = ""
+    brain_timeout: float = 60.0
+
+    # ear: any OpenAI-compatible /audio/transcriptions (faster-whisper-server, OpenAI, Groq, ...)
+    ear_url: str = "http://127.0.0.1:8000/v1"
+    ear_key: str = ""
+    ear_model: str = "Systran/faster-whisper-small"
+    ear_language: str = "en"
+
+    # mouths: each is on when its url/key is set
+    kokoro_url: str = ""                   # Kokoro-FastAPI, e.g. http://127.0.0.1:8880/v1
+    sovits_url: str = ""                   # GPT-SoVITS api_v2, e.g. http://127.0.0.1:9880
+    amika_url: str = ""                    # OpenAmika voice server, e.g. http://127.0.0.1:8002
+    elevenlabs_key: str = ""
+    default_voice: str = "kokoro"
+
+    # voice timing (ms), same knobs as Seraphim's sink
+    tick_ms: int = 20
+    partial_ms: int = 200
+    endpoint_ms: int = 450
+    min_utterance_ms: int = 300
+    hangup_after_s: int = 60               # empty call room -> she hangs up
+
+    # nudges (turns she starts herself)
+    nudge_every_s: int = 600               # how often she considers it
+    nudge_min_gap_h: float = 6.0
+    nudge_max_per_day: int = 3
+
+    # files
+    dress_dir: Path = Path("dress")
+    db_path: Path = Path("data/kitten.db")
+    dress: str = ""                        # dress name; empty = the only/first one
+
+    @classmethod
+    def from_env(cls) -> "Config":
+        e = os.environ.get
+        return cls(
+            token=e("DISCORD_TOKEN", ""),
+            home_guild_id=int(e("HOME_GUILD_ID", "0") or 0),
+            call_category_id=int(e("CALL_CATEGORY_ID", "0") or 0),
+            allowed=_ids(e("ALLOWED_USER_IDS", "")),
+            owner_id=int(e("OWNER_ID", "0") or 0),
+            presence=_bool(e("PRESENCE"), False),
+            brain_url=e("BRAIN_URL", cls.brain_url).rstrip("/"),
+            brain_key=e("BRAIN_KEY", ""),
+            brain_model=e("BRAIN_MODEL", ""),
+            brain_timeout=float(e("BRAIN_TIMEOUT", "60")),
+            ear_url=e("EAR_URL", cls.ear_url).rstrip("/"),
+            ear_key=e("EAR_KEY", ""),
+            ear_model=e("EAR_MODEL", cls.ear_model),
+            ear_language=e("EAR_LANGUAGE", "en"),
+            kokoro_url=e("KOKORO_URL", "").rstrip("/"),
+            sovits_url=e("SOVITS_URL", "").rstrip("/"),
+            amika_url=e("AMIKA_URL", "").rstrip("/"),
+            elevenlabs_key=e("ELEVENLABS_KEY", ""),
+            default_voice=e("DEFAULT_VOICE", "kokoro"),
+            endpoint_ms=int(e("ENDPOINT_MS", "450")),
+            partial_ms=int(e("PARTIAL_MS", "200")),
+            hangup_after_s=int(e("HANGUP_AFTER_S", "60")),
+            nudge_every_s=int(e("NUDGE_EVERY_S", "600")),
+            nudge_min_gap_h=float(e("NUDGE_MIN_GAP_H", "6")),
+            nudge_max_per_day=int(e("NUDGE_MAX_PER_DAY", "3")),
+            dress_dir=Path(e("DRESS_DIR", "dress")),
+            db_path=Path(e("DB_PATH", "data/kitten.db")),
+            dress=e("DRESS", ""),
+        )
+
+    def allows(self, user_id: int) -> bool:
+        return user_id == self.owner_id or user_id in self.allowed
+
+    def problems(self) -> list[str]:
+        out = []
+        if not self.token:
+            out.append("DISCORD_TOKEN is empty")
+        if not self.brain_model:
+            out.append("BRAIN_MODEL is empty")
+        if not self.allowed and not self.owner_id:
+            out.append("nobody is allowed: set OWNER_ID and/or ALLOWED_USER_IDS")
+        if not self.home_guild_id:
+            out.append("HOME_GUILD_ID is empty: she can't make call rooms or DM anyone outside a shared server")
+        return out
