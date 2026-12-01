@@ -10,6 +10,7 @@ Reasons and findings live in `docs/NOTES.md`.
       fine to train on). Needs a separate GPT-SoVITS training install (5-10 GB, own venv,
       owner's OK). Train s2 + s1 from `.weights/base/`, put the result in
       `.weights/speakers/Ireil/`. Never train on Amika/Sakura or ElevenLabs output.
+      StyleTTS2 terms: tell listeners the voice is synthetic; no ban on training with it.
 - [ ] **YJ needs more audio.** Only 38 s (2 usable clips), so it wobbles. More clean minutes
       of the same voice, then fine-tune like Ireil.
 - [ ] **Ship without Amika.** Run GPT-SoVITS (MIT) from `.weights/` directly, so a shipped
