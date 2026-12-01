@@ -3,9 +3,29 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from .config import Config
+
+
+def setup_logging(log_dir: str) -> Path | None:
+    """Console plus logs/kitten.log (5 MB x 5, then the oldest goes). Empty LOG_DIR = console only."""
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    path = None
+    if log_dir:
+        path = Path(log_dir) / "kitten.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(path, maxBytes=5_000_000, backupCount=5, encoding="utf-8"))
+    fmt = logging.Formatter("%(asctime)s %(name)-14s %(levelname)-7s %(message)s")
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    for h in handlers:
+        h.setFormatter(fmt)
+        root.addHandler(h)
+    return path
 
 
 def main() -> int:
@@ -14,8 +34,7 @@ def main() -> int:
         load_dotenv()
     except ImportError:
         pass
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)-14s %(message)s",
-                        datefmt="%H:%M:%S")
+    setup_logging(os.environ.get("LOG_DIR", "logs"))
     cfg = Config.from_env()
 
     from .dress import Wardrobe

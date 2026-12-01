@@ -59,6 +59,12 @@
   `prompts_and_stage_directions_live_only_in_render` fails if a bracketed cue or a literal
   system prompt shows up in any other file.
 
+## __main__.py
+
+- Logs go to the console and to `logs/kitten.log` (`LOG_DIR`), rotating at 5 MB with 5
+  old files kept, so a long run can't fill the disk. `logs/` is gitignored: the log has
+  people's names and what they said. Caught by `logs_land_in_a_gitignored_folder_on_disk`.
+
 ## bot.py
 
 - No Message Content intent: DMs and messages that @mention her include content without it
