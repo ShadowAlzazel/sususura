@@ -80,6 +80,7 @@ kitten/
     sink.py     call audio in: DAVE decrypt, opus decode, endpointing
     ear.py      speech to text
     tts.py      kokoro | sovits | amika | elevenlabs
+    speakers.py GPT-SoVITS speaker folders (.weights/speakers/<id>)
     mouth.py    sentences out, synthesized one ahead
     note.py     voice notes: Ogg Opus + waveform for Discord voice messages
     call.py     the "phone": private room, greeting, barge-in, hang-up

@@ -119,3 +119,24 @@
   defaults and the server command.
 - The voice server runs without a window and keeps running after Susu stops, so a bot restart
   doesn't reload ~2 GB of models.
+
+## voice/tts.py (sovits) and voice/speakers.py
+
+- Shipping without Amika: `/voice sovits` talks to upstream GPT-SoVITS `api_v2.py` (MIT). A
+  voice id is a folder in `SPEAKERS_DIR` in the same shape OpenAmika uses (`character.json`
+  with `llm_model`/`vocoder_model`/`language`, `references/emotions.json` with
+  `{label: {audio, text}}`), so one folder works on both servers.
+- A speaker without its own `.ckpt`/`.pth` uses the base weights in `.weights/base` (zero-shot).
+  Weights are swapped with `set_gpt_weights`/`set_sovits_weights` only when they change, because a
+  swap reloads models (seconds); one lock keeps a swap and its `/tts` together.
+  `sovits_swaps_weights_only_when_the_speaker_changes` guards it.
+- Paths sent to api_v2 are absolute, because it resolves them from its own folder.
+- Amika and Sakura are MekaHime packs: personal use on this PC only, never trained on, never
+  bundled. A shipped Susu has only GPT-SoVITS, the base weights and the owner's own voices.
+
+## setup_sovits.py
+
+- Pinned to the GPT-SoVITS commit OpenAmika tested (`b4570b8`), so an upstream change can't
+  break her voice on a fresh install. Torch 2.9.1 + cu128 matches the PC's GPU setup.
+- Every step is safe to repeat. `gpt_sovits_installs_pinned_and_starts_from_its_own_folder`
+  checks the pin and that nothing in it names Amika or MekaHime.

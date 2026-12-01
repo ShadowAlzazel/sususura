@@ -7,14 +7,15 @@ Reasons and findings live in `docs/NOTES.md`.
 
 - [ ] **Fine-tune Ireil** (when the owner says go). Zero-shot Ireil and YJ already work from
       `.weights/speakers/`. `.voices/elven-1..3.wav` are one voice style (~7.8 min, StyleTTS2,
-      fine to train on). Needs a separate GPT-SoVITS training install (5-10 GB, own venv,
-      owner's OK). Train s2 + s1 from `.weights/base/`, put the result in
+      fine to train on). Uses the same GPT-SoVITS install as `/voice sovits`
+      (`.weights/engine`, OK'd 2026-12-01). Train s2 + s1 from `.weights/base/`, put the result in
       `.weights/speakers/Ireil/`. Never train on Amika/Sakura or ElevenLabs output.
       StyleTTS2 terms: tell listeners the voice is synthetic; no ban on training with it.
 - [ ] **YJ needs more audio.** Only 38 s (2 usable clips), so it wobbles. More clean minutes
       of the same voice, then fine-tune like Ireil.
-- [ ] **Ship without Amika.** Run GPT-SoVITS (MIT) from `.weights/` directly, so a shipped
-      Susu doesn't depend on the OpenAmika server or MekaHime's license.
+- [ ] **Ship without Amika: test it.** `/voice sovits` now reads `.weights/speakers` and talks to
+      upstream GPT-SoVITS (`python -m kitten.setup_sovits`). Install on the PC, then hear Ireil,
+      YJ and the base weights through it. Then OpenAmika is only needed for Amika and Sakura.
 
 ## Calls
 
@@ -33,10 +34,9 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Voices
 
-- [ ] **Sakura voice.** `MekaHime/MekaHime_Sakura` on Hugging Face. Keep it in OpenAmika and
-      link it into `.weights/speakers/` like Amika (`/voice backend:amika
-      voice_id:MekaHime_Sakura`). Has its own personal-use license: read it to the owner and
-      get their OK first.
+- [ ] **Sakura voice.** License accepted 2026-12-01 (personal use, visible credit
+      "Sakura (c) MekaHime Inc.", no training, never shipped). Download into OpenAmika, link
+      into `.weights/speakers/` like Amika, and test `/voice backend:amika voice_id:MekaHime_Sakura`.
 - [ ] Pick favourite cute voices (Kokoro mixes like `af_bella+jf_alpha`, Amika, Sakura, Ireil) and make
       them her default in a new dress version (`susu.v2`). Leave v1 as it is.
 - [ ] More GPT-SoVITS speaker folders (Japanese / Korean references give English with that
