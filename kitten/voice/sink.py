@@ -11,6 +11,7 @@ import asyncio
 import logging
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
@@ -74,6 +75,32 @@ def dave_session(vc):
     return sess if getattr(sess, "ready", False) else None
 
 
+def dave_expected(vc) -> bool:
+    """The call is E2EE, whether or not the session is ready yet."""
+    conn = getattr(vc, "_connection", None)
+    return bool(getattr(conn, "dave_protocol_version", 0))
+
+
+def describe_dave(vc) -> str:
+    """One line on the call's DAVE state, for the logs."""
+    conn = getattr(vc, "_connection", None)
+    sess = getattr(conn, "dave_session", None)
+    if sess is None:
+        return f"protocol={getattr(conn, 'dave_protocol_version', '?')} session=none"
+    bits = [f"protocol={getattr(conn, 'dave_protocol_version', '?')}",
+            f"ready={getattr(sess, 'ready', '?')}"]
+    for name in ("status", "epoch"):
+        try:
+            bits.append(f"{name}={getattr(sess, name)}")
+        except Exception as err:                             # pragma: no cover
+            bits.append(f"{name}=<{type(err).__name__}>")
+    try:
+        bits.append(f"users={len(sess.get_user_ids())}")
+    except Exception:
+        pass
+    return " ".join(bits)
+
+
 def open_dave(sess, user_id: int, opus: bytes) -> bytes | None:
     """DAVE frame -> plain opus. None means drop the packet."""
     if sess is None:
@@ -109,6 +136,10 @@ class CallSink(_SinkBase):
         self.endpoint = cfg.endpoint_ms / 1000
         self.min_samples = int(cfg.min_utterance_ms / 1000 * 16_000)
         self.dropped = 0
+        self.stats: Counter = Counter()       # where call audio stops, by stage
+        self.last_error = ""
+        self._logged: dict = {}
+        self._log_at = 0.0
 
     # ---------------------------------------------------- discord's thread --
 
@@ -116,15 +147,28 @@ class CallSink(_SinkBase):
         return True
 
     def write(self, user, data) -> None:
-        if user is None or getattr(user, "bot", False) or user.id not in self.listen_to:
+        self.stats["packets"] += 1
+        if user is None:
+            self.stats["no_user"] += 1
             return
-        opus = data.opus
-        if not opus or opus == OPUS_SILENCE:
+        if getattr(user, "bot", False) or user.id not in self.listen_to:
+            self.stats["not_listened"] += 1
             return
-        opus = open_dave(dave_session(self.vc), user.id, opus)
-        if opus is None:
+        raw = data.opus
+        if not raw or raw == OPUS_SILENCE:
+            self.stats["silence"] += 1
+            return
+        sess = dave_session(self.vc)
+        if sess is None and dave_expected(self.vc):
+            self.stats["dave_not_ready"] += 1             # still encrypted: noise, not speech
             self.dropped += 1
             return
+        opus = open_dave(sess, user.id, raw)
+        if opus is None:
+            self.stats["dave_dropped"] += 1
+            self.dropped += 1
+            return
+        self.stats["dave_off" if sess is None else "passthrough" if opus is raw else "decrypted"] += 1
         st = self._states.get(user.id)
         if st is None:
             from discord.opus import Decoder
@@ -132,9 +176,12 @@ class CallSink(_SinkBase):
             self._states[user.id] = st
         try:
             pcm = st.decoder.decode(opus, fec=False)
-        except Exception:
+        except Exception as err:
+            self.stats["decode_failed"] += 1
+            self.last_error = f"{type(err).__name__}: {err}"
             self.dropped += 1
             return
+        self.stats["decoded"] += 1
         now = time.monotonic()
         with self._lock:
             st.chunks.append(pcm)
@@ -176,6 +223,7 @@ class CallSink(_SinkBase):
             while not self._closed:
                 await asyncio.sleep(self.tick)
                 now = time.monotonic()
+                self.report(now)
                 for st in list(self._states.values()):
                     try:
                         await self._service(st, now)
@@ -183,6 +231,15 @@ class CallSink(_SinkBase):
                         logger.exception("sink failed for %s", st.speaker.name)
         except asyncio.CancelledError:
             pass
+
+    def report(self, now: float, every: float = 5.0) -> bool:
+        """Log the audio counters every few seconds while they change."""
+        if now - self._log_at < every or self.stats == self._logged:
+            return False
+        self._log_at, self._logged = now, Counter(self.stats)
+        logger.info("ears %s | dave %s%s", dict(self.stats), describe_dave(self.vc),
+                    f" | last error {self.last_error}" if self.last_error else "")
+        return True
 
     async def _service(self, st: _State, now: float) -> None:
         pcm = self._drain(st)
