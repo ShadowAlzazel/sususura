@@ -838,6 +838,20 @@ def sovits_swaps_weights_only_when_the_speaker_changes():
 
 
 @check
+def voice_ids_are_suggested_from_the_speaker_folders_so_sakura_shows_up():
+    sp, _ = _speakers_dir()
+    cfg = Config(sovits_url="http://sovits", amika_url="http://amika", kokoro_url="http://k",
+                 speakers_dir=sp)
+    v = Voices(cfg, {"kokoro": "af_bella+af_sky", "amika": "MekaHime_Amika"}, {})
+    assert v.suggest("sovits") == ["Ireil", "Sakura", "YJ"]
+    assert v.suggest("amika", "sak") == ["Sakura"]
+    assert v.suggest("amika")[0] == "MekaHime_Amika", "her default comes first"
+    assert "af_bella+af_sky" in v.suggest("kokoro") and v.suggest("kokoro", "jf") == ["jf_alpha",
+                                                                                      "af_bella+jf_alpha"]
+    assert v.suggest("elevenlabs") == [] and v.suggest(None) == []
+
+
+@check
 def gpt_sovits_installs_pinned_and_starts_from_its_own_folder():
     import contextlib
     import tempfile
