@@ -45,10 +45,18 @@ class Kitten(discord.Client):
         await self.tree.sync()
         from .idle import idle_loop
         from .nudges import nudge_loop
-        self.loop.create_task(nudge_loop(self), name="nudges")
-        self.loop.create_task(idle_loop(self), name="idle")
+        self._loops = [self.loop.create_task(nudge_loop(self), name="nudges"),
+                       self.loop.create_task(idle_loop(self), name="idle")]
         from .doctor import start as start_doctor
         self.doctor = await start_doctor(self, self.cfg.doctor_port)
+
+    async def close(self) -> None:
+        for task in getattr(self, "_loops", ()):
+            task.cancel()
+        if getattr(self, "doctor", None):
+            await self.doctor.cleanup()
+            self.doctor = None
+        await super().close()
 
     async def on_ready(self) -> None:
         dress = self.heart.wardrobe.latest
@@ -192,3 +200,20 @@ class Kitten(discord.Client):
 
 def _clean(msg: discord.Message, me) -> str:
     return msg.content.replace(f"<@{me.id}>", "").replace(f"<@!{me.id}>", "").strip()
+
+
+async def start_with_fallback(make, cfg, bots: list) -> None:
+    """Start her. If presence is on but the portal's privileged intents are off, Discord refuses
+    the connection; start again without presence instead of staying offline."""
+    bots.append(make())
+    try:
+        await bots[-1].start(cfg.token)
+    except discord.PrivilegedIntentsRequired:
+        if not cfg.presence:
+            raise
+        logger.warning("presence = true, but the Presence and Server Members intents are off in the "
+                       "Developer Portal; starting without presence (she won't see games)")
+        await bots[-1].close()
+        cfg.presence, cfg.presence_refused = False, True
+        bots.append(make())
+        await bots[-1].start(cfg.token)

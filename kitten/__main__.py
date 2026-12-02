@@ -82,7 +82,7 @@ def main() -> int:
         print("\nfix the config above (see .env.example), then run again")
         return 1
 
-    from .bot import Kitten
+    from .bot import Kitten, start_with_fallback
     from .brain import make_brain
     from .heart import Heart
     from .journal import Journal
@@ -93,11 +93,13 @@ def main() -> int:
         brain = make_brain(cfg)
         ear = Ear(cfg.ear_url, cfg.ear_model, cfg.ear_key, cfg.ear_language)
         memory = Memory(cfg.db_path, Journal(cfg.journal_dir))
-        bot = Kitten(cfg, Heart(brain, memory, wardrobe, cfg.tuning), voices, ear)
+        heart = Heart(brain, memory, wardrobe, cfg.tuning)
+        bots: list = []
         try:
-            await bot.start(cfg.token)
+            await start_with_fallback(lambda: Kitten(cfg, heart, voices, ear), cfg, bots)
         finally:
-            await bot.phone.hang_up("shutting down")
+            if bots:
+                await bots[-1].phone.hang_up("shutting down")
             await voices.close()
             await ear.close()
             await brain.close()

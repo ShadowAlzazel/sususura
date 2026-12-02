@@ -689,6 +689,43 @@ def the_discord_surface_builds_without_connecting():
 
 
 
+@check
+def presence_on_with_the_portal_intents_off_starts_her_without_it_instead_of_offline():
+    import discord
+    from kitten.bot import Kitten, start_with_fallback
+    from kitten.voice.ear import Ear
+    started, members_too = [], []
+
+    async def fake_start(self, token):
+        if self.intents.presences or members_too:
+            raise discord.PrivilegedIntentsRequired(None)
+        started.append(self)
+
+    async def go(cfg):
+        bots: list = []
+        Kitten.start, real = fake_start, Kitten.start
+        try:
+            await start_with_fallback(lambda: Kitten(cfg, heart(), Voices(cfg, {}, {}), Ear("http://e/v1", "m")),
+                                      cfg, bots)
+        finally:
+            Kitten.start = real
+            for b in bots:
+                await b.close()
+        return bots
+
+    cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2, presence=True)
+    bots = asyncio.run(go(cfg))
+    assert len(bots) == 2 and started == [bots[1]] and not bots[1].intents.presences
+    assert not cfg.presence and cfg.presence_refused, "the doctor page should say why games are off"
+    members_too.append(True)                       # refused for another reason: presence was never on
+    try:
+        asyncio.run(go(Config(token="x", owner_id=1, brain_model="m", home_guild_id=2, presence=False)))
+    except discord.PrivilegedIntentsRequired:
+        pass
+    else:
+        raise AssertionError("with presence already off, the error is real and must surface")
+
+
 # ------------------------------------------------------------- voice notes
 
 def _ogg_pages(data: bytes):

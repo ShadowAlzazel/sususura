@@ -88,6 +88,7 @@ class Config:
     allowed: set[int] = field(default_factory=set)
     owner_id: int = 0
     presence: bool = False                 # see what friends are playing (privileged intents)
+    presence_refused: bool = False         # set at launch: presence asked for, but the portal intents are off
 
     # brain: "openai" = any OpenAI-compatible endpoint (OpenRouter, Ollama, ...); "anthropic" = Claude
     brain: str = "openai"
