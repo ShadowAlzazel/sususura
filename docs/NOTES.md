@@ -234,3 +234,12 @@
   `tuning_from_config_sets_her_prompt_size_and_reply_limits`, which failed when the history size
   was ignored. Nudge safety numbers (`GAME_NUDGE_GAP_S`, `IDLE_BEFORE_NUDGE_S`) stay in code on
   purpose: CLAUDE.md says not to loosen those defaults.
+
+## bot.py (presence fallback)
+
+- `presence = true` in CONFIG.toml with the portal's Presence/Server Members intents still off made
+  Discord refuse the login, so a plain restart left her offline. `start_with_fallback` catches
+  `PrivilegedIntentsRequired`, logs why, and starts her again without presence; the doctor page
+  says "off: turn on the ... intents" (`presence_on_with_the_portal_intents_off_starts_her_without_it_instead_of_offline`).
+  With presence already off the error is real and still surfaces. `close()` now also stops the
+  doctor page and the idle/nudge loops, so the second start can bind the port again.

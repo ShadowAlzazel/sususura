@@ -114,7 +114,8 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
             ["discord token", "set" if cfg.token else "missing"],
             ["brain key", "set" if (cfg.anthropic_key or cfg.brain_key) else "missing"],
             ["allow-listed", f"owner + {len(cfg.allowed)}"],
-            ["presence (see games)", "on" if cfg.presence else "off"],
+            ["presence (see games)", "on" if cfg.presence else "off: turn on the Presence and Server Members "
+             "intents in the Developer Portal" if cfg.presence_refused else "off"],
             ["default voice", cfg.default_voice],
             ["answer after silence", f"{cfg.endpoint_ms} ms"],
             ["hang up after", f"{cfg.hangup_after_s} s alone"],
