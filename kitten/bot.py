@@ -6,6 +6,7 @@ import logging
 import time
 
 import discord
+import httpx
 
 from . import render
 from .brain import BrainError
@@ -202,17 +203,39 @@ def _clean(msg: discord.Message, me) -> str:
     return msg.content.replace(f"<@{me.id}>", "").replace(f"<@!{me.id}>", "").strip()
 
 
-async def start_with_fallback(make, cfg, bots: list) -> None:
+PRESENCE_FLAGS = (1 << 12) | (1 << 13)      # GATEWAY_PRESENCE (or _LIMITED, under 100 servers)
+MEMBERS_FLAGS = (1 << 14) | (1 << 15)       # GATEWAY_GUILD_MEMBERS (or _LIMITED)
+INTENTS_OFF = ("presence = true, but the Presence and Server Members intents are off in the "
+               "Developer Portal; starting without presence (she won't see games)")
+
+
+def portal_allows_presence(token: str, get=httpx.get) -> bool | None:
+    """Are both privileged intents on for her app? None when Discord can't be asked."""
+    try:
+        r = get("https://discord.com/api/v10/applications/@me",
+                headers={"Authorization": f"Bot {token}"}, timeout=10)
+        if r.status_code != 200:
+            return None
+        flags = int(r.json().get("flags") or 0)
+    except (httpx.HTTPError, ValueError, TypeError):
+        return None
+    return bool(flags & PRESENCE_FLAGS) and bool(flags & MEMBERS_FLAGS)
+
+
+async def start_with_fallback(make, cfg, bots: list, check=portal_allows_presence) -> None:
     """Start her. If presence is on but the portal's privileged intents are off, Discord refuses
-    the connection; start again without presence instead of staying offline."""
+    the connection; start without presence instead of staying offline. Asking the portal first
+    skips a refused login, which costs a minute; the catch below covers when it can't be asked."""
+    if cfg.presence and await asyncio.to_thread(check, cfg.token) is False:
+        logger.warning(INTENTS_OFF)
+        cfg.presence, cfg.presence_refused = False, True
     bots.append(make())
     try:
         await bots[-1].start(cfg.token)
     except discord.PrivilegedIntentsRequired:
         if not cfg.presence:
             raise
-        logger.warning("presence = true, but the Presence and Server Members intents are off in the "
-                       "Developer Portal; starting without presence (she won't see games)")
+        logger.warning(INTENTS_OFF)
         await bots[-1].close()
         cfg.presence, cfg.presence_refused = False, True
         bots.append(make())
