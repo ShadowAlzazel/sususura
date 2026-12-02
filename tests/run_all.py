@@ -701,12 +701,12 @@ def presence_on_with_the_portal_intents_off_starts_her_without_it_instead_of_off
             raise discord.PrivilegedIntentsRequired(None)
         started.append(self)
 
-    async def go(cfg):
+    async def go(cfg, portal=lambda token: None):
         bots: list = []
         Kitten.start, real = fake_start, Kitten.start
         try:
             await start_with_fallback(lambda: Kitten(cfg, heart(), Voices(cfg, {}, {}), Ear("http://e/v1", "m")),
-                                      cfg, bots)
+                                      cfg, bots, check=portal)
         finally:
             Kitten.start = real
             for b in bots:
@@ -717,6 +717,18 @@ def presence_on_with_the_portal_intents_off_starts_her_without_it_instead_of_off
     bots = asyncio.run(go(cfg))
     assert len(bots) == 2 and started == [bots[1]] and not bots[1].intents.presences
     assert not cfg.presence and cfg.presence_refused, "the doctor page should say why games are off"
+    cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2, presence=True)
+    bots = asyncio.run(go(cfg, portal=lambda token: False))
+    assert len(bots) == 1 and not bots[0].intents.presences, "asked the portal first: no refused login"
+    assert cfg.presence_refused
+    import httpx
+    from kitten.bot import portal_allows_presence
+
+    def flags(n):
+        return lambda url, **kw: httpx.Response(200, json={"flags": n})
+    assert portal_allows_presence("t", get=flags((1 << 13) | (1 << 15))) is True
+    assert portal_allows_presence("t", get=flags(1 << 13)) is False, "members intent off"
+    assert portal_allows_presence("t", get=lambda url, **kw: httpx.Response(401)) is None
     members_too.append(True)                       # refused for another reason: presence was never on
     try:
         asyncio.run(go(Config(token="x", owner_id=1, brain_model="m", home_guild_id=2, presence=False)))

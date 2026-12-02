@@ -241,5 +241,8 @@
   Discord refuse the login, so a plain restart left her offline. `start_with_fallback` catches
   `PrivilegedIntentsRequired`, logs why, and starts her again without presence; the doctor page
   says "off: turn on the ... intents" (`presence_on_with_the_portal_intents_off_starts_her_without_it_instead_of_offline`).
-  With presence already off the error is real and still surfaces. `close()` now also stops the
+  With presence already off the error is real and still surfaces.
+- A refused login made the retry wait about a minute, so before logging in she asks the portal
+  (`GET /applications/@me`, the GATEWAY_PRESENCE and GATEWAY_GUILD_MEMBERS flags or their _LIMITED
+  versions) and starts without presence right away. If Discord can't be asked, the catch still covers it. `close()` now also stops the
   doctor page and the idle/nudge loops, so the second start can bind the port again.
