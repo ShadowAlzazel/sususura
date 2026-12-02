@@ -9,19 +9,20 @@ from typing import AsyncIterator
 
 from . import render
 from .brain import Brain
+from .config import Tuning
 from .dress import Wardrobe
 from .games import Table
 from .memory import Memory, Person
 
 logger = logging.getLogger("kitten.heart")
-NOTE_EVERY = 8          # user turns between note-taking passes
 
 
 class Heart:
-    def __init__(self, brain: Brain, memory: Memory, wardrobe: Wardrobe):
+    def __init__(self, brain: Brain, memory: Memory, wardrobe: Wardrobe, tuning: Tuning | None = None):
         self.brain = brain
         self.memory = memory
         self.wardrobe = wardrobe
+        self.tuning = tuning or Tuning()
         self.games = Table()
         self._since_notes: dict[int, int] = {}
         self._noting: set[asyncio.Task] = set()
@@ -41,19 +42,21 @@ class Heart:
         dress = self.dress_for(person)
         game = self.games.get(place)
         on_mind = [] if server else [(r["kind"], r["text"]) for r in self.memory.on_mind(person.user_id)]
-        recalled = self.memory.recall(person.user_id)
+        tune = self.tuning
+        recalled = self.memory.recall(person.user_id, tune.notes_in_prompt)
         sys = render.system(dress, person, [t for _, t in recalled],
                             place="server" if server else "dm", medium=medium, activity=activity,
                             scene=game.scene(dress) if game else None, on_mind=on_mind)
         said = render.heard(person.name, text, server=server)
         messages = [{"role": "system", "content": sys},
-                    *render.history(self.memory.recent(place)),
+                    *render.history(self.memory.recent(place, tune.history_turns)),
                     {"role": "user", "content": said}]
         self.memory.say(place, person.user_id, "user", said, medium)
         whole, meta, t0 = "", {}, time.monotonic()
         try:
-            async for piece in self.brain.stream(messages, max_tokens=120 if medium in render.SPOKEN else 300,
-                                                 meta=meta):
+            limit = tune.spoken_max_tokens if medium in render.SPOKEN else tune.reply_max_tokens
+            async for piece in self.brain.stream(messages, temperature=tune.temperature,
+                                                 max_tokens=limit, meta=meta):
                 whole += piece
                 yield piece
         finally:
@@ -74,8 +77,11 @@ class Heart:
         saved = None if activity else next(iter(self.memory.on_mind(person.user_id, ("story", "plan"), 1)), None)
         if saved:
             idea = render.share_idea(saved["kind"], saved["text"])
-        msgs = render.nudge(dress, person, self.memory.notes(person.user_id), idea, activity, minutes)
-        text = await self.brain.complete(msgs, max_tokens=260 if saved else 120, meta=meta)
+        msgs = render.nudge(dress, person, self.memory.notes(person.user_id, self.tuning.notes_in_prompt),
+                            idea, activity, minutes)
+        text = await self.brain.complete(msgs, max_tokens=self.tuning.share_max_tokens if saved
+                                         else self.tuning.opener_max_tokens,
+                                         temperature=self.tuning.temperature, meta=meta)
         if saved and text:
             self.memory.shared(saved["id"])
         return text
@@ -86,7 +92,8 @@ class Heart:
         msgs = render.muse(self.dress_for(person), person, self.memory.notes(person.user_id),
                            kind, before, activity)
         meta: dict = {}
-        text = render.parse_muse(await self.brain.complete(msgs, max_tokens=220, meta=meta))
+        text = render.parse_muse(await self.brain.complete(
+            msgs, max_tokens=self.tuning.muse_max_tokens, temperature=self.tuning.temperature, meta=meta))
         if text:
             self.memory.jot(person.user_id, kind, text, **meta)
             logger.info("%s about %s: %s", kind, person.name, text.replace("\n", " / ")[:160])
@@ -97,7 +104,7 @@ class Heart:
     def _count(self, person: Person) -> None:
         n = self._since_notes.get(person.user_id, 0) + 1
         self._since_notes[person.user_id] = n
-        if n >= NOTE_EVERY:
+        if n >= self.tuning.note_every:
             self._since_notes[person.user_id] = 0
             t = asyncio.create_task(self.take_notes(person))
             self._noting.add(t)
@@ -112,7 +119,7 @@ class Heart:
         try:
             reply = await self.brain.complete(
                 render.extract(dress, person, self.memory.notes(person.user_id, 40), convo),
-                temperature=0.2, max_tokens=200)
+                temperature=0.2, max_tokens=self.tuning.notes_max_tokens)
         except Exception as err:
             logger.warning("note-taking failed for %s: %s", person.name, err)
             return []

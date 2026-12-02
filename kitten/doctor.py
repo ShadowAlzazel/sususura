@@ -123,6 +123,8 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
              if cfg.journal_dir else "off"],
             ["idle thinking", f"max {cfg.muse_per_day}/day, {cfg.muse_every_min:g} min apart"
              if cfg.muse_per_day else "off"],
+            ["prompt", f"last {cfg.tuning.history_turns} messages + {cfg.tuning.notes_in_prompt} notes"],
+            ["reply limit", f"{cfg.tuning.reply_max_tokens} tokens texted, {cfg.tuning.spoken_max_tokens} spoken"],
         ],
         "paths": [["speakers", str(Path(cfg.speakers_dir).resolve())],
                   ["database", str(Path(cfg.db_path).resolve())],

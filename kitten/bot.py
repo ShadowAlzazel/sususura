@@ -15,7 +15,7 @@ from .voice import note as voice_note
 from .voice.call import Phone
 
 logger = logging.getLogger("kitten.bot")
-DEBOUNCE_S = 1.4           # people send three messages in a row; answer them together
+# people send three messages in a row; CONFIG.toml [tuning] debounce_s answers them together
 STRANGER_REPEAT_S = 3600
 
 
@@ -83,7 +83,7 @@ class Kitten(discord.Client):
         return None
 
     async def send_texts(self, channel, reply: str, *, view: discord.ui.View | None = None) -> None:
-        msgs = render.texts(reply)
+        msgs = render.texts(reply, self.cfg.tuning.texts_per_reply)
         for i, m in enumerate(msgs):
             if i:
                 async with channel.typing():
@@ -132,7 +132,7 @@ class Kitten(discord.Client):
 
     async def _after_pause(self, place: int) -> None:
         try:
-            await asyncio.sleep(DEBOUNCE_S)
+            await asyncio.sleep(self.cfg.tuning.debounce_s)
         except asyncio.CancelledError:
             return
         lock = self._locks.setdefault(place, asyncio.Lock())
@@ -149,7 +149,7 @@ class Kitten(discord.Client):
         person = self.heart.meet(author.id, getattr(author, "display_name", author.name))
         if not server:
             self.heart.memory.set(author.id, dm_channel=channel.id)
-        as_note = not server and bool(self.voices.backends) and voice_note.wants_note(person)
+        as_note = not server and bool(self.voices.backends) and voice_note.wants_note(person, share=self.cfg.tuning.voice_note_share)
         try:
             async with channel.typing():
                 reply = await self.heart.say_once(person, channel.id, text, server=server,

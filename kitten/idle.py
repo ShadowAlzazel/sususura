@@ -14,7 +14,6 @@ logger = logging.getLogger("kitten.idle")
 DAY = 86_400
 STILL_PLAYING_AFTER_S = 30 * 60       # "still on Minecraft?" only once they've settled in
 TALKING_S = 10 * 60                   # mid-conversation, she just talks; no game comments
-GLANCE_CHANCE = 0.15                  # per look, so she comments when she feels like it
 
 
 class Watch:
@@ -51,11 +50,10 @@ def may_glance(cfg, person, memory, watch: Watch, *, on_call: bool, now: float |
         return None
     if not may_nudge(cfg, person, memory, activity=playing[0], now=now):
         return None
-    return playing[0] if (random.random() if roll is None else roll) < GLANCE_CHANCE else None
+    return playing[0] if (random.random() if roll is None else roll) < cfg.tuning.glance_chance else None
 
 
 MUSE_KINDS = {"thought": 0.5, "plan": 0.3, "story": 0.2}
-MUSE_CHANCE = 0.3                     # per look once the gap has passed, so the timing wanders
 MUSE_ABOUT_S = 14 * DAY               # only people she's talked to lately
 
 
@@ -70,7 +68,7 @@ def may_muse(cfg, memory, people, *, busy: bool, now: float | None = None,
     n, last = memory.jotted_since(now - DAY)
     if n >= cfg.muse_per_day or now - last < cfg.muse_every_min * 60:
         return False
-    return (random.random() if roll is None else roll) < MUSE_CHANCE
+    return (random.random() if roll is None else roll) < cfg.tuning.muse_chance
 
 
 def pick_muse(people, now: float | None = None, rng=random):

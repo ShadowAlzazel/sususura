@@ -43,7 +43,7 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes
             view = CallMeView(bot)
         from . import render
         from .voice.note import wants_note
-        as_note = view is None and bool(bot.voices.backends) and wants_note(person)
+        as_note = view is None and bool(bot.voices.backends) and wants_note(person, share=bot.cfg.tuning.voice_note_share)
         if not (as_note and await bot.send_note(dm, person, text)):
             as_note = False
             await bot.send_texts(dm, text, view=view)

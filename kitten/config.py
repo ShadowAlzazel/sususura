@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +48,35 @@ def _bool(raw: str | None, default: bool) -> bool:
     if raw is None or raw == "":
         return default
     return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass
+class Tuning:
+    """How much she reads and writes per turn. CONFIG.toml [tuning]; defaults are the old constants."""
+    history_turns: int = 24          # past messages in her prompt (the biggest input-token lever)
+    notes_in_prompt: int = 15        # remembered facts about the person in her prompt
+    reply_max_tokens: int = 300      # a texted reply
+    spoken_max_tokens: int = 120     # a reply she'll say out loud (calls, voice notes)
+    opener_max_tokens: int = 120     # a message she sends first
+    share_max_tokens: int = 260      # sharing a story/plan she wrote while idle
+    muse_max_tokens: int = 220       # an idle thought, story or plan
+    notes_max_tokens: int = 200      # the note-taking pass
+    temperature: float = 0.9         # ignored by models that take none (Claude Haiku 5.5)
+    note_every: int = 8              # their messages between note-taking passes
+    texts_per_reply: int = 4         # most separate Discord messages one reply is split into
+    debounce_s: float = 1.4          # wait this long for "wait" / "u there" before answering
+    voice_note_share: float = 0.3    # share of DM replies sent as voice notes on "sometimes"
+    glance_chance: float = 0.15      # per idle look: chance she comments on a game
+    muse_chance: float = 0.3         # per idle look (after the gap): chance she thinks/writes/plans
+
+    @classmethod
+    def from_env(cls) -> "Tuning":
+        out = cls()
+        for f in fields(cls):
+            raw = os.environ.get(f.name.upper(), "")
+            if raw.strip():
+                setattr(out, f.name, type(getattr(out, f.name))(float(raw)))   # every knob is a number
+        return out
 
 
 @dataclass
@@ -106,6 +135,7 @@ class Config:
     weights_dir: Path = Path(".weights")            # base/ holds the zero-shot weights
     dress: str = ""                        # dress name; empty = the only/first one
     doctor_port: int = 8765                # read-only status page on 127.0.0.1; 0 = off
+    tuning: Tuning = field(default_factory=Tuning)
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -149,6 +179,7 @@ class Config:
             weights_dir=Path(e("WEIGHTS_DIR", "") or ".weights"),
             dress=e("DRESS", ""),
             doctor_port=int(e("DOCTOR_PORT", "8765") or 0),
+            tuning=Tuning.from_env(),
         )
 
     def allows(self, user_id: int) -> bool:

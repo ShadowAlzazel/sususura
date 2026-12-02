@@ -226,3 +226,11 @@
 - Secret names are skipped even if they appear in `CONFIG.toml`, since the file is committed.
   Caught by `config_toml_fills_settings_but_env_wins_and_secrets_never_come_from_it`, which also
   failed when a blank `.env` line was allowed to hide `CONFIG.toml`.
+- `[tuning]` (`config.Tuning`) replaced the hardcoded per-turn numbers: history size (24), notes in
+  the prompt (15), reply/spoken/opener/share/muse/note-taking token caps (300/120/120/260/220/200),
+  temperature, note-taking cadence, message split, debounce, voice-note share, idle chances.
+  Defaults equal the old constants, so an empty `[tuning]` changes nothing. `Heart` takes the
+  Tuning (tests pass none and get the defaults). Caught by
+  `tuning_from_config_sets_her_prompt_size_and_reply_limits`, which failed when the history size
+  was ignored. Nudge safety numbers (`GAME_NUDGE_GAP_S`, `IDLE_BEFORE_NUDGE_S`) stay in code on
+  purpose: CLAUDE.md says not to loosen those defaults.
