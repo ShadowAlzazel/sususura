@@ -48,6 +48,10 @@ Built from pieces of my other projects:
 
 On Windows with the GPT-SoVITS voices, follow [docs/RUNNING.md](docs/RUNNING.md) step by step.
 
+**Two config files:** [`CONFIG.toml`](CONFIG.toml) holds every launch setting (brain model,
+voices, call timing, nudges, idle life, ports, paths), commented, safe to commit. `.env` holds
+only secrets and Discord ids (copy `.env.example`). A value in `.env` wins over `CONFIG.toml`.
+
 1. **Discord app.** Create one at <https://discord.com/developers/applications>. Under Bot, copy
    the token. Turn on *Presence* and *Server Members* intents only if you want `PRESENCE=true`.
    She doesn't need *Message Content*: DMs and @mentions are readable without it.
@@ -59,14 +63,15 @@ On Windows with the GPT-SoVITS voices, follow [docs/RUNNING.md](docs/RUNNING.md)
    both on CPU. speaches doesn't download its whisper model by itself, so once it's up run
    `curl -X POST http://127.0.0.1:8000/v1/models/Systran/faster-whisper-small`, or every
    transcription fails and she can't hear calls (`--check` shows it on the *ears* row).
-   Add GPT-SoVITS, OpenAmika's server or ElevenLabs in `.env` if you have them.
+   Add GPT-SoVITS or OpenAmika's server in `CONFIG.toml` (`[voices]`), ElevenLabs' key in `.env`.
    You also need **opus** installed (`apt install libopus0` / `brew install opus`; on Windows
    discord.py ships it).
 4. **Run her:**
    ```bash
    python -m venv .venv && source .venv/bin/activate
    pip install -r requirements.txt
-   cp .env.example .env        # fill it in
+   cp .env.example .env        # secrets and Discord ids
+   # launch settings: edit CONFIG.toml (brain, voices, timing, ports)
    python -m kitten --check    # every row should say ok
    python -m kitten
    ```

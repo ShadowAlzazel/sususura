@@ -117,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
+    from .config import apply_config_file
+    apply_config_file()
     raw = args.dir or os.environ.get("SOVITS_ENGINE_DIR") or ".weights/engine"
     engine = Path(raw).expanduser()
     engine = engine if engine.is_absolute() else ROOT / engine

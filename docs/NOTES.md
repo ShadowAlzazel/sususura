@@ -215,3 +215,14 @@
   (`every_turn_and_thought_lands_in_the_jsonl_journal_and_forget_scrubs_it_there_too`).
 - Usage: OpenAI-style servers are asked for it with `stream_options.include_usage`; Claude's comes
   from the stream's final message. Claude never gets a temperature, which the line notes.
+
+## config.py: CONFIG.toml
+
+- Launch settings moved out of `.env` into a committed, commented `CONFIG.toml` so they're easy to
+  find and edit. `.env` keeps only secrets, Discord ids and this PC's install folders.
+- `apply_config_file()` copies `CONFIG.toml` into the environment for keys the environment left
+  unset or blank, so `.env` (and real env vars) still win and everything downstream keeps reading
+  `os.environ`. Keys are env names in lowercase; sections are only for reading.
+- Secret names are skipped even if they appear in `CONFIG.toml`, since the file is committed.
+  Caught by `config_toml_fills_settings_but_env_wins_and_secrets_never_come_from_it`, which also
+  failed when a blank `.env` line was allowed to hide `CONFIG.toml`.

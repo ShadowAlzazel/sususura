@@ -68,7 +68,7 @@ def save_path(key: str, value: Path) -> None:
 
 
 def show_paths(paths: dict[str, Path | None]) -> None:
-    print("Local paths (saved in .env; change them there):")
+    print("Local paths (install folders: .env; the rest: CONFIG.toml [files]):")
     print(f"  {'REPO':<17} {ROOT}")
     for key, p in paths.items():
         state = "missing" if p is None or not p.exists() else "ok"
@@ -185,8 +185,11 @@ def _launch(what: str, cmd: list[str], cwd: Path, probe: str,
 def main() -> int:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
+    from .config import CONFIG_FILE, apply_config_file
+    apply_config_file()                     # CONFIG.toml fills what .env left unset
     paths = resolve_paths(dict(os.environ))
     if "--paths" in sys.argv:
+        print(f"  {'CONFIG':<17} {CONFIG_FILE}  (launch settings; secrets stay in .env)")
         show_paths(paths)
         return 0
     os.chdir(ROOT)
