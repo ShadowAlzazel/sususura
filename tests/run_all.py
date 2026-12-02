@@ -890,6 +890,47 @@ def call_rooms_get_a_safe_readable_name():
 
 
 @check
+def tuning_from_config_sets_her_prompt_size_and_reply_limits():
+    import os
+    from kitten.config import Tuning
+
+    class Recording(ScriptedBrain):
+        def __init__(self):
+            super().__init__()
+            self.kw: list[dict] = []
+
+        async def stream(self, messages, **kw):
+            self.kw.append(kw)
+            async for piece in super().stream(messages):
+                yield piece
+
+    keys = {"HISTORY_TURNS": "3", "REPLY_MAX_TOKENS": "640", "SPOKEN_MAX_TOKENS": "210", "TEMPERATURE": "0.5"}
+    old = {k: os.environ.get(k) for k in keys}
+    os.environ.update(keys)
+    try:
+        t = Tuning.from_env()
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+    assert (t.history_turns, t.reply_max_tokens, t.temperature) == (3, 640, 0.5)
+    assert Tuning().history_turns == 24 and Tuning().reply_max_tokens == 300   # old behaviour by default
+
+    brain = Recording()
+    h = Heart(brain, Memory(":memory:"), Wardrobe(ROOT / "dress"), t)
+    p = h.meet(1, "sam")
+
+    async def go():
+        for i in range(5):
+            await h.say_once(p, 10, f"msg {i}")
+        await h.say_once(p, 10, "say it", medium=render.VOICE)
+    asyncio.run(go())
+    assert brain.kw[0]["max_tokens"] == 640 and brain.kw[0]["temperature"] == 0.5
+    assert brain.kw[-1]["max_tokens"] == 210                                  # spoken reply
+    history = [m for m in brain.asked[-1] if m["role"] != "system"][:-1]
+    assert len(history) == 3, len(history)                                    # only the last 3 turns
+
+
+@check
 def config_toml_fills_settings_but_env_wins_and_secrets_never_come_from_it():
     import tempfile
     from kitten.config import CONFIG_FILE, apply_config_file, config_file_values

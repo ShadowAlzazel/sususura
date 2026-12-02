@@ -12,8 +12,28 @@ brain_url = "http://localhost:11434/v1"   # for brain = "openai" (here: local Ol
 brain_model = "qwen3.5:9b"
 brain_timeout = 60
 
+[tuning]                           # how much she reads and writes each turn (defaults in brackets)
+# input: what goes into her prompt
+history_turns = 40                 # past messages she rereads before answering [24]
+notes_in_prompt = 25               # remembered facts about the person [15]
+# output: the most she may write (a cap, not a target; her dress style keeps replies short)
+reply_max_tokens = 600             # a texted reply [300]
+spoken_max_tokens = 200            # a reply said out loud: calls, voice notes [120]
+opener_max_tokens = 200            # a message she sends first [120]
+share_max_tokens = 400             # sharing a story/plan she wrote while idle [260]
+muse_max_tokens = 350              # an idle thought, story or plan [220]
+notes_max_tokens = 300             # the note-taking pass [200]
+temperature = 0.9                  # creativity; Claude Haiku 5.5 ignores it [0.9]
+# feel
+note_every = 8                     # their messages between note-taking passes [8]
+texts_per_reply = 4                # most separate Discord messages per reply [4]
+debounce_s = 1.4                   # wait for "wait" / "u there" before answering [1.4]
+voice_note_share = 0.3             # share of DMs as voice notes on "sometimes" [0.3]
+glance_chance = 0.15               # per idle look: chance she comments on a game [0.15]
+muse_chance = 0.3                  # per idle look: chance she thinks/writes/plans [0.3]
+
 [presence]
-presence = false                   # see what friends are playing; needs Presence + Server Members intents
+presence = true                   # see what friends are playing; needs Presence + Server Members intents
 
 [ears]                             # speech-to-text on calls (speaches/whisper in compose.yaml)
 ear_url = "http://127.0.0.1:8000/v1"
@@ -21,11 +41,11 @@ ear_model = "Systran/faster-whisper-small"
 ear_language = "en"
 
 [voices]                           # each engine is on when its url is set; people pick with /voice
-default_voice = "kokoro"
+default_voice = "amika"
 kokoro_url = "http://127.0.0.1:8880/v1"
 sovits_url = "http://127.0.0.1:9880"      # upstream GPT-SoVITS (python -m kitten.setup_sovits)
 amika_url = "http://127.0.0.1:8002"       # OpenAmika voice server (Amika, Sakura; local only)
-voice_character = "MekaHime_Amika"        # voice the Amika server loads first
+voice_character = "MekaHime_Sakura"        # voice the Amika server loads first
 
 [calls]
 endpoint_ms = 450                  # silence before she answers; lower = snappier

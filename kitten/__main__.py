@@ -93,7 +93,7 @@ def main() -> int:
         brain = make_brain(cfg)
         ear = Ear(cfg.ear_url, cfg.ear_model, cfg.ear_key, cfg.ear_language)
         memory = Memory(cfg.db_path, Journal(cfg.journal_dir))
-        bot = Kitten(cfg, Heart(brain, memory, wardrobe), voices, ear)
+        bot = Kitten(cfg, Heart(brain, memory, wardrobe, cfg.tuning), voices, ear)
         try:
             await bot.start(cfg.token)
         finally:

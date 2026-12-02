@@ -26,6 +26,14 @@ Keys in `CONFIG.toml` are the environment variable names in lowercase (`default_
 doesn't hide `CONFIG.toml`. Secret names are never read from `CONFIG.toml`, even if someone
 puts them there. Edit, then restart her.
 
+`[tuning]` is how much she reads and writes per turn: `history_turns` and `notes_in_prompt`
+size her prompt (input tokens); `reply_max_tokens`, `spoken_max_tokens` and the other
+`*_max_tokens` cap what she writes (output tokens, a ceiling, not a target); plus temperature,
+message splitting, debounce, the voice-note share and her idle chances. Each line shows the
+built-in default in brackets. The doctor page shows the prompt size and reply limits in use.
+Nudge safety (quiet hours, daily cap, gaps) stays in `[nudges]` and code, and is never loosened
+by `[tuning]`.
+
 ## One-time setup
 
 1. **Python 3.11+ venv for Susu**

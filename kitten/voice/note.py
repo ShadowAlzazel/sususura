@@ -29,11 +29,11 @@ class VoiceNote:
     waveform: bytes              # up to 256 amplitudes, 0-255
 
 
-def wants_note(person, rng=random) -> bool:
+def wants_note(person, rng=random, share: float = SOMETIMES) -> bool:
     """Does this reply go out as a voice note? Their /settings choice decides."""
     if person.voice_notes >= 2:
         return True
-    return person.voice_notes == 1 and rng.random() < SOMETIMES
+    return person.voice_notes == 1 and rng.random() < share
 
 
 def make(pcm: np.ndarray, sr: int, encoder=None) -> VoiceNote:
