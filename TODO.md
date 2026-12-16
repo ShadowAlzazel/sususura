@@ -19,14 +19,13 @@ anime-rig is an experiment, not a plan.
 - [ ] 🖥 Turn on the Presence + Server Members intents so `PRESENCE=true` (game glances) runs live.
 - [ ] 👂 Send her a picture in DMs, and a 4K screenshot: she answers about what's in it.
 - [ ] 👂 She sometimes only reacts with an emoji; a message she answers late gets a Discord reply.
+- [ ] 👂 The doctor page shows her mood; lose an rps round and she sulks for a bit.
 - [ ] 🖥 Trim her Discord role from Administrator to the invite permissions (`53562448`).
 
 ## Phase 1: a friend in DMs
 
 - [ ] ☁ **Follows up on your life.** Notes get an optional date ("exam friday"); the day after,
       she may ask how it went. Rides the nudge rules (opt-in, quiet hours, cap, gap).
-- [ ] ☁ **A mood that lasts the day.** Sleepy late, hyper after a win, sulky after losing at rps.
-      One small state in the heart, shown on the doctor page, fed into the prompt before boundaries.
 
 ### Phase 1, part 2: a simple memory model
 

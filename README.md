@@ -35,6 +35,8 @@ Built from pieces of my other projects:
   about it. Every 30-60 s she also looks at who's still playing, and after half an hour she
   may say something ("still on Minecraft? I want to watch you play more"). Same opt-in, quiet
   hours and daily cap as every nudge, at most one game comment per 2 h, never mid-chat or on a call.
+- **Has moods.** One for the day (cozy, hyper, sleepy, dreamy) that colours how she talks. Losing
+  at rock-paper-scissors makes her sulky for a while, and a day with nobody around makes her lonely.
 - **Has a life while you're away.** When nobody's talking to her she sometimes thinks about
   someone, writes them a tiny story, or plans something to bring up next time (at most every
   20 min, 24 a day). It stays in her journal and colours her next DM; a story may become a nudge.
@@ -90,6 +92,7 @@ kitten/
   dress.py      versioned persona files
   games.py      pretend-play scenes + rock-paper-scissors
   nudges.py     turns she starts herself, and the rules that hold her back
+  mood.py       her mood for the day, and what bends it
   bot.py        the Discord surface: DMs, mentions, presence
   doctor.py     read-only status page on 127.0.0.1:8765 (+ doctor.html)
   commands.py   slash commands and buttons

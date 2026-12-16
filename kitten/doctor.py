@@ -101,6 +101,7 @@ async def snapshot(bot, http: httpx.AsyncClient, now: float | None = None) -> di
             if user else "", "online": ready, "ping_ms": round(bot.latency * 1000) if ready else None,
             "up": _ago(STARTED, now).replace(" ago", "").replace("just now", "under a minute"),
             "dress": dress.tag, "brain": cfg.brain_name(), "commit": getattr(bot, "commit", ""),
+            "mood": heart.mood.now(heart.memory.people(), now)[0],
             "home": bot.home.name if getattr(bot, "home", None) else "not found"},
         "services": list(probed),
         "voices": {"engines": list(voices.backends), "default": voices.default or "none",

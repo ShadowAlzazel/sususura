@@ -29,7 +29,8 @@ SENTENCE_END = re.compile(r"[.!?…。！？~]+['\")\]]?(\s|$)|\n")
 
 def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium: str,
            activity: str | None = None, scene: str | None = None,
-           on_mind: list[tuple[str, str]] = (), now: float | None = None) -> str:
+           on_mind: list[tuple[str, str]] = (), mood: tuple[str, str] | None = None,
+           react: bool = True, now: float | None = None) -> str:
     now = now or time.time()
     local = datetime.fromtimestamp(now + person.tz_offset * 3600, tz=timezone.utc)
     parts = [
@@ -43,7 +44,7 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
            "spoken sentences, nothing that only works as text." if medium == NOTE else ""),
         f"It's {local:%A} around {local.hour % 12 or 12} {local:%p} for them.",
     ]
-    if medium == TEXT:
+    if medium == TEXT and react:        # a message she starts has nothing to react to
         parts.append(REACT_HOW)
     if activity:
         parts.append(f"Discord shows they're currently playing: {activity}.")
@@ -54,10 +55,36 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
         parts.append("## On your mind (from while they were away; bring one up only if it fits "
                      "and you haven't already)")
         parts += [f"- ({ON_MIND_LABEL[k]}) {t}" for k, t in on_mind]
+    if mood:
+        parts += ["## Your mood", mood_line(*mood)]
     if scene:
         parts += ["## Game", scene]
     parts += ["## Boundaries (these win)", dress.boundaries]
     return "\n".join(p for p in parts if p)
+
+
+MOOD_FEEL = {
+    "cozy": "cozy and content, soft and warm",
+    "hyper": "hyper and bouncy, a little extra",
+    "sleepy": "sleepy, slow and yawny",
+    "dreamy": "dreamy and a bit poetic",
+    "sulky": "sulky and pouty (dramatic, not mean)",
+    "smug": "smug and gloating (playful)",
+    "lonely": "a little lonely and extra happy for company",
+}
+MOOD_WHY = {
+    "lost_rps": "you just lost at rock-paper-scissors",
+    "won_rps": "you just won at rock-paper-scissors",
+    "wrote_story": "you just wrote a little story",
+    "alone": "nobody has talked to you all day",
+}
+
+
+def mood_line(mood: str, why: str = "") -> str:
+    """Her mood for the prompt. Colours how she talks; she doesn't announce it."""
+    because = f" because {MOOD_WHY[why]}" if why in MOOD_WHY else " today"
+    return (f"You're feeling {MOOD_FEEL.get(mood, mood)}{because}. Let it colour how you talk, "
+            "lightly. Don't announce it unless they ask how you are.")
 
 
 # --------------------------------------------------------------- reactions
@@ -212,8 +239,9 @@ def played_for(minutes: int) -> str:
 
 
 def nudge(dress: Dress, person: Person, notes: list[str], idea: str,
-          activity: str | None = None, minutes: int = 0) -> list[dict]:
-    sys = system(dress, person, notes, place="dm", medium=TEXT, activity=activity)
+          activity: str | None = None, minutes: int = 0,
+          mood: tuple[str, str] | None = None) -> list[dict]:
+    sys = system(dress, person, notes, place="dm", medium=TEXT, activity=activity, mood=mood, react=False)
     ask = (f"You're starting a DM out of nowhere because {idea}. "
            "Write just that one opening message, one or two short lines (plus the story, if "
            "you're sharing one). "

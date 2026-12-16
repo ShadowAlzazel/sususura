@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS notes_user ON notes(user_id);
 CREATE TABLE IF NOT EXISTS nudge_log (user_id INTEGER, at REAL);
+CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- small things about her
 CREATE TABLE IF NOT EXISTS journal (           -- what she thought, wrote or planned while idle
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id  INTEGER NOT NULL,            -- who it's about
@@ -190,6 +191,17 @@ class Memory:
             "SELECT id, text FROM notes WHERE user_id=? ORDER BY hits DESC, at DESC LIMIT ?",
             (user_id, limit)).fetchall()
         return [(r[0], r[1]) for r in rows]
+
+    # ----------------------------------------------------------------- state
+
+    def state(self, key: str) -> str | None:
+        row = self.db.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def keep(self, key: str, value: str) -> None:
+        self.db.execute("INSERT INTO state(key, value) VALUES (?,?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        self.db.commit()
 
     # ---------------------------------------------------------------- nudges
 

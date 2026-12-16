@@ -22,6 +22,7 @@ from kitten.dress import Wardrobe                            # noqa: E402
 from kitten.games import Game, Table, rps_round              # noqa: E402
 from kitten.heart import Heart                               # noqa: E402
 from kitten.memory import Memory                             # noqa: E402
+from kitten.mood import Mood                                 # noqa: E402
 from kitten.idle import Watch, may_glance, may_muse, pick_muse  # noqa: E402
 from kitten.nudges import may_nudge                          # noqa: E402
 from kitten.voice import sink as sinkmod                     # noqa: E402
@@ -1126,6 +1127,37 @@ def she_can_answer_with_just_a_reaction_and_replies_to_a_message_she_answers_lat
 
 
 @check
+def her_mood_holds_for_the_day_bends_after_a_game_and_reaches_her_prompt_before_the_boundaries():
+    import random
+    m = Memory(":memory:")
+    morning = time.mktime((2026, 12, 16, 9, 0, 0, 0, 0, -1))
+    mood = Mood(m, random.Random(3))
+    day = mood.today(morning)
+    assert day in ("cozy", "hyper", "sleepy", "dreamy")
+    assert all(Mood(m, random.Random(s)).today(morning + 3600 * 8) == day for s in range(20)), \
+        "picked once a day, kept across restarts"
+    assert mood.now(now=morning) == (day, "")
+    mood.after_rps("win", now=morning)                     # they won, so she lost
+    assert mood.now(now=morning + 60) == ("sulky", "lost_rps")
+    assert mood.now(now=morning + 4 * 3600)[0] == day, "a game only colours a few hours"
+    p = m.person(1, "sam")
+    m.set(1, last_seen=morning - 2 * 86_400)
+    assert mood.now([m.person(1)], now=morning + 5 * 3600) == ("lonely", "alone")
+
+    async def go():
+        h = heart("hmph", "[react: 😤] ok")
+        p = h.meet(1, "sam")
+        h.mood.feel("smug", "won_rps")
+        await h.say_once(p, 10, "gg")
+        sys = h.brain.asked[0][0]["content"]
+        assert render.MOOD_WHY["won_rps"] in sys and sys.index("## Your mood") < sys.index("## Boundaries")
+        assert sys.rstrip().endswith(h.dress_for(p).boundaries)
+        assert await h.opener(p) == "ok", "a message she starts never carries a reaction tag"
+        assert render.REACT_HOW not in h.brain.asked[1][0]["content"]
+    asyncio.run(go())
+
+
+@check
 def check_flags_a_whisper_model_speaches_never_downloaded():
     from kitten.voice.ear import model_problem
 
@@ -1469,7 +1501,7 @@ def _doctor_bot(**cfg_over):
     m.person(2, "Sam")
     return types.SimpleNamespace(
         cfg=cfg, voices=Voices(cfg, {"kokoro": "af_bella"}, {}), user=None, latency=0.05, commit="abc1234",
-        heart=types.SimpleNamespace(memory=m, wardrobe=Wardrobe(ROOT / "dress")), home=None,
+        heart=types.SimpleNamespace(memory=m, wardrobe=Wardrobe(ROOT / "dress"), mood=Mood(m)), home=None,
         phone=types.SimpleNamespace(call=None), is_ready=lambda: True, watch=Watch())
 
 

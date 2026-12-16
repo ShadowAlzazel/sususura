@@ -13,6 +13,7 @@ from .config import Tuning
 from .dress import Wardrobe
 from .games import Table
 from .memory import Memory, Person
+from .mood import Mood
 
 logger = logging.getLogger("kitten.heart")
 
@@ -24,6 +25,7 @@ class Heart:
         self.wardrobe = wardrobe
         self.tuning = tuning or Tuning()
         self.games = Table()
+        self.mood = Mood(memory)
         self._since_notes: dict[int, int] = {}
         self._noting: set[asyncio.Task] = set()
 
@@ -38,7 +40,7 @@ class Heart:
 
     async def reply(self, person: Person, place: int, text: str, *, server: bool = False,
                     medium: str = render.TEXT, activity: str | None = None,
-                    pictures: list[tuple[str, bytes]] = ()) -> AsyncIterator[str]:
+                    pictures: list[tuple[str, bytes]] = (), react: bool = True) -> AsyncIterator[str]:
         """Stream her answer. Records both sides once the answer is whole.
         pictures are (media type, bytes); memory keeps only a mark, never the picture."""
         dress = self.dress_for(person)
@@ -48,7 +50,8 @@ class Heart:
         recalled = self.memory.recall(person.user_id, tune.notes_in_prompt)
         sys = render.system(dress, person, [t for _, t in recalled],
                             place="server" if server else "dm", medium=medium, activity=activity,
-                            scene=game.scene(dress) if game else None, on_mind=on_mind)
+                            scene=game.scene(dress) if game else None, on_mind=on_mind,
+                            mood=self.mood.now(), react=react)
         said = render.heard(person.name, text, server=server)
         pictures = list(pictures)
         kept = f"{said} {render.picture_mark(len(pictures))}".strip() if pictures else said
@@ -94,13 +97,13 @@ class Heart:
         if saved:
             idea = render.share_idea(saved["kind"], saved["text"])
         msgs = render.nudge(dress, person, self.memory.notes(person.user_id, self.tuning.notes_in_prompt),
-                            idea, activity, minutes)
+                            idea, activity, minutes, mood=self.mood.now(self.memory.people()))
         text = await self.brain.complete(msgs, max_tokens=self.tuning.share_max_tokens if saved
                                          else self.tuning.opener_max_tokens,
                                          temperature=self.tuning.temperature, meta=meta)
         if saved and text:
             self.memory.shared(saved["id"])
-        return text
+        return render.reaction(text)[1]
 
     async def muse(self, person: Person, kind: str, activity: str | None = None) -> str | None:
         """Think, write or plan about someone while nobody's talking. Kept, never sent from here."""
@@ -112,6 +115,8 @@ class Heart:
             msgs, max_tokens=self.tuning.muse_max_tokens, temperature=self.tuning.temperature, meta=meta))
         if text:
             self.memory.jot(person.user_id, kind, text, **meta)
+            if kind == "story":
+                self.mood.feel("dreamy", "wrote_story")
             logger.info("%s about %s: %s", kind, person.name, text.replace("\n", " / ")[:160])
         return text
 

@@ -223,6 +223,22 @@
   (`a_thought_colours_her_next_reply_and_a_story_is_sent_once_in_a_nudge`). `/forget` deletes the
   journal about that person too. The doctor page shows the last six entries.
 
+## mood.py
+
+- The owner wanted her to have a mood that lasts the day. One mood a day (cozy, hyper, sleepy,
+  dreamy), picked the first time she needs it after local midnight and kept in the `state`
+  table, so a restart doesn't reroll it. Something that happens wins for 3 hours: losing at
+  rock-paper-scissors makes her sulky, winning makes her smug, writing a story makes her dreamy.
+  If nobody has talked to her for a day she's lonely, until someone does.
+- No brain call: it's a word and a reason key. `render.mood_line` turns them into one prompt line
+  under "## Your mood", before the boundaries so those still win, and asks her not to announce it.
+  The doctor page shows it next to her dress. Phase 2 can use the same word to pick a voice clip.
+- It's hers, not per person, so `/forget` has nothing to remove here.
+- Caught by `her_mood_holds_for_the_day_bends_after_a_game_and_reaches_her_prompt_before_the_boundaries`.
+  That check also covers a message she starts (a nudge, a `/play` opener, an rps round): those
+  prompts leave out the reaction line, and a stray `[react: ...]` is stripped, since there's
+  nothing to react to.
+
 ## journal.py
 
 - The owner wanted a copy of everything outside SQLite so a broken `kitten.db` loses nothing,

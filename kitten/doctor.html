@@ -125,7 +125,7 @@ function render(d) {
   const s = d.susu, p = $("div", "glass profile"), av = $("div", "avatar");
   if (s.avatar) { const img = $("img"); img.src = s.avatar; img.alt = ""; av.append(img); } else av.textContent = "🐾";
   const pill = $("div", "pill"); pill.append(dot(s.online ? "up" : "down"), s.online ? "online · " + s.ping_ms + " ms" : "not connected to Discord");
-  p.append(av, $("h1", null, s.name), $("div", "sub", s.dress + " · " + s.brain), $("div", "sub", "home: " + s.home + " · up " + s.up + (s.commit ? " · " + s.commit : "")), pill);
+  p.append(av, $("h1", null, s.name), $("div", "sub", s.dress + " · " + s.brain + (s.mood ? " · feeling " + s.mood : "")), $("div", "sub", "home: " + s.home + " · up " + s.up + (s.commit ? " · " + s.commit : "")), pill);
   app.append(p);
 
   for (const svc of d.services) app.append(tile(svc));
