@@ -117,6 +117,8 @@ class Config:
     partial_ms: int = 200
     endpoint_ms: int = 450
     min_utterance_ms: int = 300
+    barge_in_ms: int = 300                 # real speech needed before she stops talking
+    join_grace_ms: int = 1500              # no barge-in this long after the caller joins
     hangup_after_s: int = 60               # empty call room -> she hangs up
 
     # nudges (turns she starts herself)
@@ -166,6 +168,8 @@ class Config:
             default_voice=e("DEFAULT_VOICE", "kokoro"),
             endpoint_ms=int(e("ENDPOINT_MS", "450")),
             partial_ms=int(e("PARTIAL_MS", "200")),
+            barge_in_ms=int(e("BARGE_IN_MS", "300")),
+            join_grace_ms=int(e("JOIN_GRACE_MS", "1500")),
             hangup_after_s=int(e("HANGUP_AFTER_S", "60")),
             nudge_every_s=int(e("NUDGE_EVERY_S", "600")),
             idle_every_s=int(e("IDLE_EVERY_S", "45")),
