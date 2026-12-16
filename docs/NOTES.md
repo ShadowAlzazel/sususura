@@ -223,6 +223,30 @@
   (`a_thought_colours_her_next_reply_and_a_story_is_sent_once_in_a_nudge`). `/forget` deletes the
   journal about that person too. The doctor page shows the last six entries.
 
+## memory.py: three kinds of memory
+
+- The owner asked for a simple memory model (Phase 1 part 2), no embeddings. One `notes` table,
+  a `kind` column: **fact** (about them, 60 days), **episode** (what happened, 30 days),
+  **saw** (a picture they sent, 14 days). Each kind fades on its own clock, and the same text
+  again reinforces it instead of adding a copy. Old databases gain the columns; their notes
+  become facts (`an_old_notes_table_gains_kinds_and_keeps_its_facts`).
+- Facts come from the note-taking pass as before. That pass now also writes dated plans as
+  `- [YYYY-MM-DD] math exam`, given their local date, and those become episodes with `due`.
+- An episode without a date is a diary line about a talk. A talk is over when they haven't
+  written for 2 h (`idle.talk_over`); the idle loop then calls `heart.wrap_up` once: pending
+  notes first, then one line if they wrote at least `wrap_up_after` (3) messages. The newest
+  wrapped turn id sits in `state` (`wrapped:<id>`), so a talk is written up once and a restart
+  doesn't redo it. Never mid-call, and one brain call per look.
+- What she saw: after a reply with pictures, one more call asks for a line per picture. Only
+  the line is kept.
+- In DMs her prompt gets "## Lately" (the newest `lately_in_prompt` episodes and sightings, with
+  "yesterday", "3 days ago") and "## Coming up" (dated things from today on). Not in servers,
+  where others read along.
+- **Follow-ups.** From the day after a dated thing, for 3 days, she may DM to ask how it went.
+  It's a normal nudge (opt-in, quiet hours, cap, gap) and it's asked once (`asked`). Caught by
+  `a_talk_that_ends_becomes_a_diary_line_and_a_dated_plan_gets_asked_about_the_day_after`.
+- `/notes` lists all three kinds; `/forget` deletes all of them and the wrap-up mark.
+
 ## mood.py
 
 - The owner wanted her to have a mood that lasts the day. One mood a day (cozy, hyper, sleepy,

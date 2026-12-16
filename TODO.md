@@ -20,21 +20,17 @@ anime-rig is an experiment, not a plan.
 - [ ] 👂 Send her a picture in DMs, and a 4K screenshot: she answers about what's in it.
 - [ ] 👂 She sometimes only reacts with an emoji; a message she answers late gets a Discord reply.
 - [ ] 👂 The doctor page shows her mood; lose an rps round and she sulks for a bit.
+- [ ] 👂 Tell her about something on a day ("exam friday"), wait 2 h: `/notes` shows it under
+      "what happened". With nudges on, she asks about it the day after.
 - [ ] 🖥 Trim her Discord role from Administrator to the invite permissions (`53562448`).
 
-## Phase 1: a friend in DMs
+## Phase 1: a friend in DMs, and a simple memory model
 
-- [ ] ☁ **Follows up on your life.** Notes get an optional date ("exam friday"); the day after,
-      she may ask how it went. Rides the nudge rules (opt-in, quiet hours, cap, gap).
+Built: pictures, reactions, replies, moods, three kinds of memory, follow-ups. Live checks are in
+Phase 0. Left:
 
-### Phase 1, part 2: a simple memory model
-
-- [ ] ☁ **"Last time we talked..."** A short summary per conversation, so she can bring back a
-      thread from last week without embeddings.
-- [ ] ☁ **What kind of memory is it?** Facts about you, things that happened (episodes, with a
-      date), and things she saw (pictures, game screenshots, as a short description). Each kind
-      fades on its own clock; reinforced ones stay. `/notes` shows all three, `/forget` deletes all three.
-- [ ] ☁ Embeddings stay off until this stops being enough.
+- [ ] ☁ Embeddings stay off until facts, episodes and sightings stop being enough.
+- [ ] ☁ Let `/notes` delete one memory (a button per line), not only `/forget` for everything.
 
 ## Phase 2: calls that feel like calls
 

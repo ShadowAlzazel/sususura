@@ -43,8 +43,11 @@ Built from pieces of my other projects:
   `/forget` erases it. The doctor page shows what's on her mind.
 - **Starts conversations.** Only if you opt in with `/settings nudges:true`. She respects
   quiet hours, a daily cap (3), and a gap (6 h), and won't nudge someone she just talked to.
-- **Remembers.** Every 8 turns she writes down new facts about you. Notes fade after 60 days
-  unless they come up again. `/notes` shows them, and `/forget` deletes everything about you.
+- **Remembers.** Three kinds of things: facts about you (every 8 messages she writes down new
+  ones), what happened (a line about each talk once it's over, and dated plans like "exam
+  friday"), and what you showed her (a line per picture). Each fades on its own clock (60, 30 and
+  14 days) unless it comes up again. The day after a dated plan she may ask how it went, if
+  you've opted into nudges. `/notes` shows all of it, and `/forget` deletes everything about you.
 - **Doctor page.** While she runs, <http://127.0.0.1:8765> shows what's really up (each
   service probed live), her voices, everyone's settings and paths. Read-only, this computer only.
 - **Voices per person.** `/voice backend:kokoro voice_id:af_sky`. Each friend picks theirs.

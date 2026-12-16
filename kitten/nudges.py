@@ -25,7 +25,9 @@ def may_nudge(cfg, person, memory, *, activity: str | None = None, now: float | 
     return activity is not None or now - person.last_seen > IDLE_BEFORE_NUDGE_S
 
 
-async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes: int = 0) -> bool:
+async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes: int = 0,
+                      follow_up=None) -> bool:
+    """follow_up: a dated episode that's over; she asks how it went."""
     heart = bot.heart
     person = heart.memory.person(user_id)
     if not may_nudge(bot.cfg, person, heart.memory, activity=activity):
@@ -33,7 +35,7 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes
     try:
         user = bot.get_user(user_id) or await bot.fetch_user(user_id)
         meta: dict = {}
-        text = await heart.opener(person, activity, minutes, meta=meta)
+        text = await heart.opener(person, activity, minutes, meta=meta, follow_up=follow_up)
         if not text:
             return False
         dm = await user.create_dm()
@@ -50,7 +52,10 @@ async def maybe_nudge(bot, user_id: int, *, activity: str | None = None, minutes
         heart.memory.say(dm.id, user_id, "assistant", text, render.NOTE if as_note else render.TEXT,
                          kind="nudge", activity=activity, **meta)
         heart.memory.nudged(user_id)
-        logger.info("nudged %s%s", person.name, f" about {activity} ({minutes} min in)" if activity else "")
+        if follow_up:
+            heart.memory.followed_up(follow_up["id"])
+        logger.info("nudged %s%s", person.name, f" about {activity} ({minutes} min in)" if activity
+                    else f" to ask about {follow_up['text']}" if follow_up else "")
         return True
     except discord.Forbidden:
         logger.info("%s has DMs closed to me; turning their nudges off", person.name)

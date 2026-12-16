@@ -63,6 +63,8 @@ class Tuning:
     notes_max_tokens: int = 200      # the note-taking pass
     temperature: float = 0.9         # ignored by models that take none (Claude Haiku 5.5)
     note_every: int = 8              # their messages between note-taking passes
+    lately_in_prompt: int = 6        # recent episodes and things she saw, in her prompt
+    wrap_up_after: int = 3           # their messages in a talk before it's worth a diary line
     texts_per_reply: int = 4         # most separate Discord messages one reply is split into
     debounce_s: float = 1.4          # wait this long for "wait" / "u there" before answering
     voice_note_share: float = 0.3    # share of DM replies sent as voice notes on "sometimes"

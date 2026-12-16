@@ -235,7 +235,11 @@ def forget_removes_every_trace_of_a_person():
     m.note(5, "likes ramen")
     m.nudged(5)
     m.jot(5, "story", "a tiny story about kit")
+    m.note(5, "a ramen photo", kind="saw")
+    m.note(5, "big exam", kind="episode", due="2026-12-18")
+    m.keep("wrapped:5", "3")
     m.forget(5)
+    assert m.state("wrapped:5") is None
     for t in ("people", "turns", "notes", "nudge_log", "journal"):
         assert m.db.execute(f"SELECT count(*) FROM {t} WHERE user_id=5").fetchone()[0] == 0, t
 
@@ -969,7 +973,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 @check
 def a_picture_reaches_the_brain_but_memory_keeps_only_a_mark():
     async def go():
-        h = heart("omg ur base is so cute", "the one with the moat?")
+        h = heart("omg ur base is so cute", "- a minecraft base with a moat", "the one with the moat?")
         p = h.meet(1, "sam")
         await h.say_once(p, 10, "look at my base", pictures=[("image/png", PNG)])
         parts = h.brain.asked[0][-1]["content"]
@@ -977,10 +981,14 @@ def a_picture_reaches_the_brain_but_memory_keeps_only_a_mark():
         assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,iVBORw0KGgo"), parts[1]
         kept = h.memory.recent(10)[0]["text"]
         assert kept == "look at my base [sent a picture]", kept
+        await asyncio.gather(*h._noting)
+        assert [r["text"] for r in h.memory.lately(1)] == ["a minecraft base with a moat"], "she remembers what she saw"
         await h.say_once(p, 10, "which one did u like")
-        assert all(isinstance(m["content"], str) for m in h.brain.asked[1][1:]), "old pictures aren't resent"
+        last = h.brain.asked[-1]
+        assert all(isinstance(m["content"], str) for m in last[1:]), "old pictures aren't resent"
+        assert "they showed you: a minecraft base with a moat" in last[0]["content"]
         await h.say_once(p, 11, "", pictures=[("image/png", PNG)] * 2)
-        assert h.brain.asked[2][-1]["content"][0]["text"] == "[sent 2 pictures]"
+        assert h.brain.asked[-1][-1]["content"][0]["text"] == "[sent 2 pictures]"
     asyncio.run(go())
 
 
@@ -1154,6 +1162,71 @@ def her_mood_holds_for_the_day_bends_after_a_game_and_reaches_her_prompt_before_
         assert sys.rstrip().endswith(h.dress_for(p).boundaries)
         assert await h.opener(p) == "ok", "a message she starts never carries a reaction tag"
         assert render.REACT_HOW not in h.brain.asked[1][0]["content"]
+    asyncio.run(go())
+
+
+@check
+def an_old_notes_table_gains_kinds_and_keeps_its_facts():
+    import sqlite3
+    import tempfile
+    path = Path(tempfile.mkdtemp(prefix="kitten-db-")) / "kitten.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,"
+                " text TEXT NOT NULL, at REAL NOT NULL, hits INTEGER NOT NULL DEFAULT 0)")
+    old.execute("INSERT INTO notes(user_id, text, at) VALUES (7, 'has a cat named Bean', ?)", (time.time(),))
+    old.commit()
+    old.close()
+    m = Memory(path)
+    assert m.notes(7) == ["has a cat named Bean"]
+    assert m.note(7, "a photo of Bean", kind="saw") and m.remembered(7)["saw"][0]["text"] == "a photo of Bean"
+    assert not m.note(7, "has a cat named Bean"), "reinforced, not doubled"
+
+
+@check
+def a_talk_that_ends_becomes_a_diary_line_and_a_dated_plan_gets_asked_about_the_day_after():
+    from kitten.idle import follow_up, talk_over
+    now = time.time()
+    friday = render.local_day(type("P", (), {"tz_offset": 0})(), now + 2 * 86_400)
+    h = heart("good luck!!", "u got this", "byeee", f"- likes ramen\n- [{friday}] math exam",
+              "they were nervous about a math exam on friday; you cheered them on",
+              "sooo how did the math exam go??")
+    p = h.meet(1, "sam")
+    h.memory.set(1, nudges=1, quiet_from=0, quiet_to=0)
+
+    async def go():
+        await h.say_once(p, 10, "i have a math exam friday")
+        await h.say_once(p, 10, "so nervous")
+        await h.say_once(p, 10, "ok bye")
+        assert not talk_over(h.memory.person(1), h.memory, on_call=False, now=now), "still talking"
+        later = now + 3 * 3600
+        assert talk_over(h.memory.person(1), h.memory, on_call=False, now=later)
+        assert not talk_over(h.memory.person(1), h.memory, on_call=True, now=later), "never mid-call"
+        line = await h.wrap_up(h.memory.person(1))
+        assert line and "math exam" in line, line
+        assert not talk_over(h.memory.person(1), h.memory, on_call=False, now=later), "written up once"
+        kinds = {k: [r["text"] for r in rows] for k, rows in h.memory.remembered(1).items()}
+        assert kinds["fact"] == ["likes ramen"] and "math exam" in kinds["episode"], kinds
+        sys = render.system(h.dress_for(p), h.memory.person(1), [], place="dm", medium=render.TEXT,
+                            coming=h.memory.coming_up(1, render.local_day(p, now)), now=now)
+        assert "## Coming up for sam" in sys and ": math exam" in sys
+
+        cfg = Config()
+        person = h.memory.person(1)
+        assert follow_up(cfg, person, h.memory, now=now + 86_400) is None, "not before it happens"
+        assert follow_up(cfg, person, h.memory, now=now + 2 * 86_400) is None, "not on the day itself"
+        due = follow_up(cfg, person, h.memory, now=now + 3 * 86_400)
+        assert due and due["text"] == "math exam", due
+        h.memory.set(1, nudges=0)
+        assert follow_up(cfg, h.memory.person(1), h.memory, now=now + 3 * 86_400) is None, "nudge rules hold"
+        h.memory.set(1, nudges=1)
+        assert follow_up(cfg, h.memory.person(1), h.memory, now=now + 9 * 86_400) is None, "too late to ask"
+        text = await h.opener(h.memory.person(1), follow_up=due)
+        assert text == "sooo how did the math exam go??"
+        assert "math exam was on" in h.brain.asked[-1][-1]["content"]
+        h.memory.followed_up(due["id"])
+        assert follow_up(cfg, h.memory.person(1), h.memory, now=now + 3 * 86_400) is None, "asked once"
+        page = render.notes_page(h.memory.remembered(1))
+        assert "**what i know**" in page and "**what happened**" in page and "math exam" in page, page
     asyncio.run(go())
 
 

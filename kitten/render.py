@@ -30,9 +30,10 @@ SENTENCE_END = re.compile(r"[.!?…。！？~]+['\")\]]?(\s|$)|\n")
 def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium: str,
            activity: str | None = None, scene: str | None = None,
            on_mind: list[tuple[str, str]] = (), mood: tuple[str, str] | None = None,
-           react: bool = True, now: float | None = None) -> str:
+           react: bool = True, lately=(), coming=(), now: float | None = None) -> str:
+    """lately: memory rows (episodes, things she saw); coming: dated episodes still ahead."""
     now = now or time.time()
-    local = datetime.fromtimestamp(now + person.tz_offset * 3600, tz=timezone.utc)
+    local = local_time(person, now)
     parts = [
         dress.core,
         dress.voice_style if medium == VOICE else dress.text_style,     # a dress's voice_style is about calls
@@ -51,6 +52,12 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
     if notes:
         parts.append("## What you know about " + person.name)
         parts += [f"- {n}" for n in notes]
+    if lately:
+        parts.append("## Lately with " + person.name)
+        parts += [f"- ({ago(r['at'], now)}) {LATELY_LABEL[r['kind']]}{r['text']}" for r in lately]
+    if coming:
+        parts.append("## Coming up for " + person.name)
+        parts += [f"- {day_label(r['due'])}: {r['text']}" for r in coming]
     if on_mind:
         parts.append("## On your mind (from while they were away; bring one up only if it fits "
                      "and you haven't already)")
@@ -113,10 +120,13 @@ _MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
           (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
 
 
+def pictures_word(n: int) -> str:
+    return "a picture" if n == 1 else f"{n} pictures"
+
+
 def picture_mark(n: int, seen: bool = True) -> str:
     """What memory keeps instead of the picture itself."""
-    what = "a picture" if n == 1 else f"{n} pictures"
-    return f"[sent {what}]" if seen else f"[sent {what} you can't see]"
+    return f"[sent {pictures_word(n)}]" if seen else f"[sent {pictures_word(n)} you can't see]"
 
 
 def picture_type(data: bytes) -> str | None:
@@ -169,26 +179,124 @@ def heard(name: str, text: str, *, server: bool) -> str:
     return f"{name}: {text}" if server else text
 
 
-def extract(dress: Dress, person: Person, known: list[str], convo: str) -> list[dict]:
+NEVER_RECORD = "Never record passwords, addresses, phone numbers, money details, or anything sexual."
+
+
+def extract(dress: Dress, person: Person, known: list[str], convo: str,
+            now: float | None = None) -> list[dict]:
+    today = local_time(person, now)
     return [
         {"role": "system", "content":
             f"You keep {dress.name}'s notes about a friend named {person.name}. "
             "From the conversation, list NEW durable facts about them that would help next time: "
             "name they like, what they play, their pets, plans, likes, dislikes, inside jokes. "
             "Only things they said about themselves. Skip passing moods and anything already known. "
-            "Never record passwords, addresses, phone numbers, money details, or anything sexual. "
-            "One fact per line, starting with '- '. If nothing is new, answer exactly NONE."},
+            f"{NEVER_RECORD} "
+            "One fact per line, starting with '- '. "
+            "If they mention something coming up on a day you can tell (an exam on friday, a trip "
+            "next week), write it as '- [YYYY-MM-DD] what it is', with the date it happens. "
+            f"For {person.name} it's {today:%A %Y-%m-%d} now. "
+            "If nothing is new, answer exactly NONE."},
         {"role": "user", "content":
             "Already known:\n" + ("\n".join(f"- {k}" for k in known) or "(nothing)")
             + "\n\nConversation:\n" + convo},
     ]
 
 
-def parse_notes(reply: str) -> list[str]:
+_DATED = re.compile(r"^\[(\d{4}-\d{2}-\d{2})\]\s*(.+)$")
+
+
+def parse_notes(reply: str) -> list[tuple[str, str | None]]:
+    """-> (text, due date or None). A dated line is an episode; the rest are facts."""
     if reply.strip().upper().startswith("NONE"):
         return []
-    return [ln.strip()[2:].strip() for ln in reply.splitlines()
-            if ln.strip().startswith("- ") and len(ln.strip()) > 5][:5]
+    out = []
+    for ln in reply.splitlines():
+        ln = ln.strip()
+        if not ln.startswith("- ") or len(ln) <= 5:
+            continue
+        m = _DATED.match(ln[2:].strip())
+        out.append((m[2].strip(), m[1]) if m else (ln[2:].strip(), None))
+    return out[:5]
+
+
+def transcript(rows) -> str:
+    """Stored turns as plain lines for note-taking and summing up."""
+    return "\n".join(f"{'them' if r['role'] == 'user' else 'her'}: {r['text']}" for r in rows)
+
+
+def summarize(dress: Dress, person: Person, convo: str) -> list[dict]:
+    """One conversation that just ended -> a line or two she keeps as an episode."""
+    return [
+        {"role": "system", "content":
+            f"You keep {dress.name}'s diary of talks with a friend named {person.name}. "
+            "In one or two short lines, write what this conversation was about and anything that "
+            "happened in it (a game you played, news they shared, a joke), so you could bring it "
+            "back next week. Past tense, plain words, no quotes. "
+            f"{NEVER_RECORD} If it was only greetings, answer exactly NONE."},
+        {"role": "user", "content": convo},
+    ]
+
+
+def parse_summary(reply: str, limit: int = 300) -> str | None:
+    text = " ".join(ln.strip(" -") for ln in reply.strip().splitlines() if ln.strip())
+    if not text or text.upper().startswith("NONE"):
+        return None
+    return text[:limit]
+
+
+def describe(name: str, said: str, pictures: list[tuple[str, bytes]]) -> list[dict]:
+    """The pictures someone sent -> one line each, so she remembers what she saw."""
+    ask = (f"{name} sent you {pictures_word(len(pictures))} with this message: {said or '(no text)'}\n"
+           "For each picture write one short line saying what's in it, as a note to remember it by "
+           "(a game and what's happening in it, a pet, food, a meme and its joke). One line per "
+           f"picture, starting with '- '. {NEVER_RECORD} Never copy out text that looks private.")
+    return [{"role": "user", "content": with_pictures(ask, pictures)}]
+
+
+def parse_seen(reply: str, limit: int = 200) -> list[str]:
+    return [ln.strip()[2:].strip()[:limit] for ln in reply.splitlines()
+            if ln.strip().startswith("- ") and len(ln.strip()) > 5][:MAX_PICTURES]
+
+
+LATELY_LABEL = {"episode": "", "saw": "they showed you: "}
+
+
+def local_time(person: Person, now: float | None = None) -> datetime:
+    return datetime.fromtimestamp((now or time.time()) + person.tz_offset * 3600, tz=timezone.utc)
+
+
+def local_day(person: Person, now: float | None = None) -> str:
+    return f"{local_time(person, now):%Y-%m-%d}"
+
+
+def ago(at: float, now: float | None = None) -> str:
+    days = int(((now or time.time()) - at) // 86_400)
+    return "today" if days < 1 else "yesterday" if days == 1 else f"{days} days ago"
+
+
+def day_label(due: str) -> str:
+    try:
+        return f"{datetime.strptime(due, '%Y-%m-%d'):%a %d %b}"
+    except ValueError:
+        return due
+
+
+def follow_up_idea(text: str, due: str) -> str:
+    return f"{text} was on {day_label(due)} and you want to know how it went"
+
+
+NOTES_KIND = {"fact": "what i know", "episode": "what happened", "saw": "what you showed me"}
+
+
+def notes_page(remembered: dict, limit: int = 1900) -> str:
+    """/notes: everything she remembers about them, by kind."""
+    parts = []
+    for kind, rows in remembered.items():
+        if rows:
+            parts.append(f"**{NOTES_KIND[kind]}**")
+            parts += [f"• {(day_label(r['due']) + ': ') if r['due'] else ''}{r['text']}" for r in rows]
+    return "\n".join(parts)[:limit] or "nothing yet! tell me stuff :3"
 
 
 ON_MIND_LABEL = {"thought": "a thought you had", "story": "a tiny story you wrote for them",

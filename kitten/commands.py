@@ -197,9 +197,7 @@ def build_tree(bot) -> app_commands.CommandTree:
     async def notes(i: discord.Interaction):
         if not await gate(i):
             return
-        got = heart.memory.notes(i.user.id, 40)
-        body = "\n".join(f"• {n}" for n in got) or "nothing yet! tell me stuff :3"
-        await i.response.send_message(body[:1900], ephemeral=True)
+        await i.response.send_message(render.notes_page(heart.memory.remembered(i.user.id)), ephemeral=True)
 
     @tree.command(description="Make her forget everything about you")
     async def forget(i: discord.Interaction):
