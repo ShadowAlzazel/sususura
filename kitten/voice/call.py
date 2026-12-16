@@ -126,6 +126,8 @@ class Phone:
             return
         inside = member.voice is not None and member.voice.channel == call.room
         if inside:
+            if call.empty_since is not None:
+                call.sink.joined(member.id)         # just walked in: join sound isn't a barge-in
             call.empty_since = None
             if not call.greeted:
                 call.greeted = True

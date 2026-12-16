@@ -20,6 +20,12 @@
   - `sink.stats` counts packets by the stage they stop at, and every 5 s while they change
     the log gets an `ears {...} | dave ...` line. `mouth` logs each clip it plays, and
     `call` logs each barge-in. Read those first when a call goes quiet.
+- **Barge-in needs real speech.** On the DAVE-working call she stopped ~0.15 s into every
+  clip: any decoded packet from the caller counted as talking (likely their join sound).
+  Now a burst must hold `barge_in_ms` (300) of 20 ms frames above about -40 dBFS, and
+  nothing cuts her off for `join_grace_ms` (1500) after the caller walks in (`call.py` calls
+  `sink.joined`). The audio still reaches the ear; only the stop is gated. Caught by
+  `a_join_sound_or_a_blip_doesnt_cut_her_off_but_real_speech_does`.
 - **Silent both ways = davey 0.2.** Second live call: her ring went green but nobody heard
   her, and every frame from the caller was `dave_not_ready`. The session sat at
   `status=active epoch=1 users=2 ready=False`. davey 0.2 split key switching into

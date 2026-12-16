@@ -619,6 +619,64 @@ def the_sink_counts_where_call_audio_stops():
 
 
 @check
+def a_join_sound_or_a_blip_doesnt_cut_her_off_but_real_speech_does():
+    # Live call: she stopped ~0.15 s into every clip because any packet from the caller
+    # counted as talking. Now it takes barge_in_ms of loud audio, outside join_grace_ms.
+    class Segment:
+        async def feed(self, pcm):
+            pass
+        async def flush(self):
+            return ""
+        async def close(self):
+            pass
+
+    def packet(level: float) -> bytes:                    # 20 ms of 48 kHz stereo s16
+        tone = level * np.sin(np.arange(960) * 2 * np.pi * 440 / 48_000)
+        return (np.repeat(tone, 2) * 32767).astype("<i2").tobytes()
+
+    async def go():
+        stops = []
+        async def stopped(speaker):
+            stops.append(speaker.name)
+        sink = sinkmod.CallSink(vc=None, ear=None, cfg=Config(), listen_to={7},
+                                on_utterance=None, on_speech_start=stopped,
+                                loop=asyncio.get_running_loop())
+        st = sinkmod._State(sinkmod.Speaker(7, "Shadow"), decoder=None, segment=Segment())
+        clock = [100.0]
+
+        async def talk(seconds: float, level: float):
+            for _ in range(round(seconds / 0.02)):
+                st.chunks.append(packet(level))
+                clock[0] += 0.02
+                await sink._service(st, clock[0])
+            await asyncio.sleep(0)
+
+        def pause():                                     # what write() does after a gap
+            st.announced, st.voiced = False, 0.0
+
+        sink.joined(7, now=clock[0])
+        await talk(1.0, 0.5)                             # entrance sound right after joining
+        assert stops == [], "a sound in the join grace cut her off"
+        pause()
+        clock[0] += 1.0
+        await talk(0.15, 0.5)                            # a click or a cough
+        assert stops == [], "0.15 s isn't someone talking"
+        pause()
+        await talk(1.0, 0.003)                           # fan hum, below the voiced level
+        assert stops == [], "quiet hum counted as speech"
+        pause()
+        await talk(0.5, 0.3)                             # really talking
+        assert stops == ["Shadow"], stops
+        await talk(0.5, 0.3)
+        assert stops == ["Shadow"], "one burst stops her once"
+
+    asyncio.run(go())
+    assert sinkmod.voiced_seconds(np.zeros(100, dtype=np.float32)) == 0.0
+    keys = documented_settings()
+    assert {"BARGE_IN_MS", "JOIN_GRACE_MS"} <= keys
+
+
+@check
 def davey_0_2_is_refused_because_its_session_never_becomes_ready():
     assert sinkmod.davey_problem("0.1.7") == ""
     assert "never becomes ready" in sinkmod.davey_problem("0.2.0")

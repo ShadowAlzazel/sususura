@@ -16,10 +16,10 @@ Reasons and findings live in `docs/NOTES.md`.
 
 ## Calls
 
-- [ ] **Barge-in cuts her off.** DAVE works now (davey < 0.2), but she stops ~0.15 s into each
-      clip because sound from the caller (likely Discord's entrance sound) counts as talking.
-      Fix: ignore the first 1-2 s after they join, and/or need ~300 ms of real speech
-      before she stops.
+- [ ] **Confirm barge-in on a live call.** She used to stop ~0.15 s into each clip. Now she
+      ignores the caller for 1.5 s after they join and needs 300 ms of real speech
+      (`join_grace_ms`, `barge_in_ms` in CONFIG.toml). Check she finishes her greeting and
+      still stops when you talk over her.
 - [ ] Confirm a full round trip on a call: a `heard <name>: ...` line in `logs/kitten.log`
       and her answer audible.
 - [ ] Watch for the gateway stall seen on the first call ("stopped responding to the

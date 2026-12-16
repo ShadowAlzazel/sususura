@@ -40,6 +40,8 @@ CHANNELS_IN = 2
 DECIM = 3                    # 48000 / 16000
 EMPTY = np.zeros(0, dtype=np.float32)
 OPUS_SILENCE = b"\xf8\xff\xfe"
+FRAME_16K = 320              # 20 ms at 16 kHz
+VOICED_RMS = 0.01            # about -40 dBFS; quieter frames don't count toward a barge-in
 
 
 @dataclass
@@ -63,6 +65,7 @@ class _State:
     armed: bool = False
     finalizing: bool = False
     announced: bool = False
+    voiced: float = 0.0          # seconds of loud audio in this burst, for barge-in
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -146,6 +149,9 @@ class CallSink(_SinkBase):
         self.partial = cfg.partial_ms / 1000
         self.endpoint = cfg.endpoint_ms / 1000
         self.min_samples = int(cfg.min_utterance_ms / 1000 * 16_000)
+        self.barge_after = cfg.barge_in_ms / 1000
+        self.grace = cfg.join_grace_ms / 1000
+        self._calm_until: dict[int, float] = {}   # user id -> no barge-in before this
         self.dropped = 0
         self.stats: Counter = Counter()       # where call audio stops, by stage
         self.last_error = ""
@@ -197,7 +203,7 @@ class CallSink(_SinkBase):
         with self._lock:
             st.chunks.append(pcm)
         if now - st.last_packet > 0.5:
-            st.announced = False
+            st.announced, st.voiced = False, 0.0
         st.last_packet = now
 
     def cleanup(self) -> None:
@@ -212,6 +218,10 @@ class CallSink(_SinkBase):
             self._task.cancel()
 
     # ---------------------------------------------------------- async side --
+
+    def joined(self, user_id: int, now: float | None = None) -> None:
+        """They just came in: their join sound mustn't cut her greeting off."""
+        self._calm_until[user_id] = (time.monotonic() if now is None else now) + self.grace
 
     def _spawn(self, coro) -> None:
         t = self.loop.create_task(coro)
@@ -255,7 +265,9 @@ class CallSink(_SinkBase):
     async def _service(self, st: _State, now: float) -> None:
         pcm = self._drain(st)
         if pcm.size:
-            if not st.announced:
+            st.voiced += voiced_seconds(pcm)
+            if (not st.announced and st.voiced >= self.barge_after
+                    and now >= self._calm_until.get(st.speaker.id, 0.0)):
                 st.announced = True
                 if self.on_speech_start:
                     self._spawn(self.on_speech_start(st.speaker))
@@ -296,6 +308,16 @@ class CallSink(_SinkBase):
             raw = b"".join(st.chunks)
             st.chunks.clear()
         return downsample(raw, st)
+
+
+def voiced_seconds(pcm: np.ndarray) -> float:
+    """Seconds of 16 kHz audio loud enough to be someone talking, in 20 ms frames."""
+    n = pcm.size // FRAME_16K
+    if n == 0:
+        return 0.0
+    frames = pcm[: n * FRAME_16K].reshape(n, FRAME_16K)
+    rms = np.sqrt((frames.astype(np.float64) ** 2).mean(axis=1))
+    return int((rms >= VOICED_RMS).sum()) * FRAME_16K / 16_000
 
 
 def downsample(raw: bytes, st) -> np.ndarray:
