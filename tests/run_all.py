@@ -962,6 +962,102 @@ def a_failed_voice_note_falls_back_to_text_and_a_good_one_posts_a_voice_message(
         await bot.close()
     asyncio.run(go())
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+
+
+@check
+def a_picture_reaches_the_brain_but_memory_keeps_only_a_mark():
+    async def go():
+        h = heart("omg ur base is so cute", "the one with the moat?")
+        p = h.meet(1, "sam")
+        await h.say_once(p, 10, "look at my base", pictures=[("image/png", PNG)])
+        parts = h.brain.asked[0][-1]["content"]
+        assert parts[0] == {"type": "text", "text": "look at my base"}, parts
+        assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,iVBORw0KGgo"), parts[1]
+        kept = h.memory.recent(10)[0]["text"]
+        assert kept == "look at my base [sent a picture]", kept
+        await h.say_once(p, 10, "which one did u like")
+        assert all(isinstance(m["content"], str) for m in h.brain.asked[1][1:]), "old pictures aren't resent"
+        await h.say_once(p, 11, "", pictures=[("image/png", PNG)] * 2)
+        assert h.brain.asked[2][-1]["content"][0]["text"] == "[sent 2 pictures]"
+    asyncio.run(go())
+
+
+@check
+def claude_gets_pictures_as_base64_image_blocks():
+    _, msgs = for_claude([{"role": "user", "content": render.with_pictures("hi", [("image/png", PNG)])}])
+    text, image = msgs[0]["content"]
+    assert text == {"type": "text", "text": "hi"}
+    assert image["type"] == "image" and image["source"]["media_type"] == "image/png", image
+    import base64
+    assert base64.b64decode(image["source"]["data"]) == PNG
+
+
+@check
+def a_brain_that_cant_see_still_gets_the_words():
+    from kitten.brain import BrainError
+
+    class Blind(ScriptedBrain):
+        async def stream(self, messages, **kw):
+            if not isinstance(messages[-1]["content"], str):
+                self.asked.append(messages)
+                raise BrainError("400: this model does not support images")
+            async for piece in super().stream(messages, **kw):
+                yield piece
+
+    async def go():
+        h = Heart(Blind("cant see it but i bet its cute"), Memory(":memory:"), Wardrobe(ROOT / "dress"))
+        p = h.meet(1, "sam")
+        assert await h.say_once(p, 10, "look", pictures=[("image/png", PNG)]) == "cant see it but i bet its cute"
+        assert h.brain.asked[-1][-1]["content"] == "look [sent a picture you can't see]"
+    asyncio.run(go())
+
+
+@check
+def pictures_are_picked_typed_by_their_bytes_and_shrunk_through_the_proxy():
+    from kitten.bot import Kitten, pictures_in
+    from kitten.voice.ear import Ear
+
+    class Att:
+        def __init__(self, kind, data=PNG, w=800, h=600, name="a.png"):
+            self.content_type, self.data, self.width, self.height, self.filename = kind, data, w, h, name
+            self.proxy_url = "https://media.discordapp.net/attachments/1/2/a.png?ex=1&hm=2"
+        async def read(self):
+            return self.data
+
+    class Msg:
+        def __init__(self, *atts):
+            self.attachments = list(atts)
+
+    assert [a.content_type for a in pictures_in(Msg(Att("image/png"), Att("application/pdf"),
+                                                    Att("image/jpeg; charset=x")))] == ["image/png", "image/jpeg; charset=x"]
+    assert render.picture_url("https://m/x.png", 800, 600) is None, "small enough as it is"
+    assert render.picture_url("https://m/x.png?ex=1", 3840, 2160) == "https://m/x.png?ex=1&width=1568&height=882"
+    assert render.picture_type(b"\xff\xd8\xff\xe0rest") == "image/jpeg"
+    assert render.picture_type(b"RIFF\0\0\0\0WEBPVP8 ") == "image/webp"
+    assert render.picture_type(b"<html>") is None
+
+    async def go():
+        cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2)
+        bot = Kitten(cfg, heart(), Voices(cfg, {}, {}), Ear("http://e/v1", "m"))
+        fetched = []
+        async def cdn(url):
+            fetched.append(url)
+            return b"\xff\xd8\xff" + b"\0" * 32       # the proxy may hand back another type
+        bot.http.get_from_cdn = cdn
+        big = Att("image/png", w=4000, h=3000)
+        seen, unseen = await bot.look([Msg(Att("image/png"), big, Att("image/png", data=b"<html>"))])
+        assert [k for k, _ in seen] == ["image/png", "image/jpeg"] and unseen == 1, (seen, unseen)
+        assert fetched and "width=1568&height=1176" in fetched[0], fetched
+        seen, unseen = await bot.look([Msg(*[Att("image/png")] * 6)])
+        assert len(seen) == render.MAX_PICTURES and unseen == 2
+        bot.cfg.see_pictures = False
+        assert await bot.look([Msg(Att("image/png"))]) == ([], 1)
+        await bot.close()
+    asyncio.run(go())
+    assert "SEE_PICTURES" in documented_settings()
+
+
 @check
 def check_flags_a_whisper_model_speaches_never_downloaded():
     from kitten.voice.ear import model_problem

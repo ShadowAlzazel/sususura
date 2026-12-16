@@ -98,6 +98,7 @@ class Config:
     brain_key: str = ""
     brain_model: str = ""
     brain_timeout: float = 60.0
+    see_pictures: bool = True              # send pictures from DMs/mentions to the brain
 
     # ear: any OpenAI-compatible /audio/transcriptions (faster-whisper-server, OpenAI, Groq, ...)
     ear_url: str = "http://127.0.0.1:8000/v1"
@@ -157,6 +158,7 @@ class Config:
             brain_key=e("BRAIN_KEY", ""),
             brain_model=e("BRAIN_MODEL", ""),
             brain_timeout=float(e("BRAIN_TIMEOUT", "60")),
+            see_pictures=_bool(e("SEE_PICTURES"), True),
             ear_url=e("EAR_URL", cls.ear_url).rstrip("/"),
             ear_key=e("EAR_KEY", ""),
             ear_model=e("EAR_MODEL", cls.ear_model),

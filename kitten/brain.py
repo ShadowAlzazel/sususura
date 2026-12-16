@@ -124,8 +124,9 @@ CLAUDE_FINISH = {"end_turn": "stop", "max_tokens": "length", "stop_sequence": "s
 def for_claude(messages: list[dict]) -> tuple[str, list[dict]]:
     """OpenAI-shaped messages -> (system, messages) for the Messages API."""
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    rest = [{"role": m["role"], "content": m["content"]} for m in messages
-            if m["role"] != "system" and m["content"]]
+    rest = [{"role": m["role"], "content": m["content"] if isinstance(m["content"], str)
+             else [render.claude_part(p) for p in m["content"]]}
+            for m in messages if m["role"] != "system" and m["content"]]
     if not rest or rest[0]["role"] != "user":
         rest.insert(0, {"role": "user", "content": render.CONVO_OPENS})
     return system, rest

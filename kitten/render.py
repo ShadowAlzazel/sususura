@@ -1,6 +1,7 @@
 """Every prompt, every format and every regex lives here (Seraphim's rule)."""
 from __future__ import annotations
 
+import base64
 import re
 import time
 from datetime import datetime, timezone
@@ -55,6 +56,63 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
         parts += ["## Game", scene]
     parts += ["## Boundaries (these win)", dress.boundaries]
     return "\n".join(p for p in parts if p)
+
+
+# ---------------------------------------------------------------- pictures
+
+PICTURE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}   # what Claude can read
+MAX_PICTURES = 4                 # per answer; more are only marked
+PICTURE_SIDE = 1568              # longest side worth sending (Claude scales bigger ones down anyway)
+PICTURE_BYTES = 5 * 1024 * 1024  # Claude's per-image limit
+_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
+          (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
+
+
+def picture_mark(n: int, seen: bool = True) -> str:
+    """What memory keeps instead of the picture itself."""
+    what = "a picture" if n == 1 else f"{n} pictures"
+    return f"[sent {what}]" if seen else f"[sent {what} you can't see]"
+
+
+def picture_type(data: bytes) -> str | None:
+    """The real type, from the bytes: a resized picture may not be what Discord said it was."""
+    for magic, kind in _MAGIC:
+        if data.startswith(magic):
+            return kind
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def picture_url(proxy_url: str, width: int | None, height: int | None,
+                side: int = PICTURE_SIDE) -> str | None:
+    """Discord's media proxy, asked for a smaller copy. None when the original is small enough."""
+    if not proxy_url or not width or not height or max(width, height) <= side:
+        return None
+    scale = side / max(width, height)
+    sep = "&" if "?" in proxy_url else "?"
+    return f"{proxy_url}{sep}width={max(1, round(width * scale))}&height={max(1, round(height * scale))}"
+
+
+def with_pictures(text: str, pictures: list[tuple[str, bytes]]) -> list[dict]:
+    """A user turn with pictures, in the OpenAI shape (brain.for_claude converts it)."""
+    parts: list[dict] = [{"type": "text", "text": text or picture_mark(len(pictures))}]
+    for kind, data in pictures:
+        url = f"data:{kind};base64,{base64.b64encode(data).decode()}"
+        parts.append({"type": "image_url", "image_url": {"url": url}})
+    return parts
+
+
+_DATA_URL = re.compile(r"data:([\w/+.-]+);base64,(.*)", re.S)
+
+
+def claude_part(part: dict) -> dict:
+    """One OpenAI content part -> the Messages API's shape."""
+    if part.get("type") == "image_url":
+        m = _DATA_URL.match(part["image_url"]["url"])
+        if m:
+            return {"type": "image", "source": {"type": "base64", "media_type": m[1], "data": m[2]}}
+    return {"type": "text", "text": part.get("text", "")}
 
 
 def history(rows) -> list[dict]:

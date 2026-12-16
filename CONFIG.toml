@@ -11,6 +11,7 @@ anthropic_model = "claude-haiku-5-5"
 brain_url = "http://localhost:11434/v1"   # for brain = "openai" (here: local Ollama)
 brain_model = "qwen3.5:9b"
 brain_timeout = 60
+see_pictures = true                # she looks at pictures you send (Claude can; a text-only model gets "[a picture you can't see]")
 
 [tuning]                           # how much she reads and writes each turn (defaults in brackets)
 # input: what goes into her prompt

@@ -5,6 +5,7 @@ import asyncio
 import logging
 import time
 
+import aiohttp
 import discord
 import httpx
 
@@ -121,8 +122,26 @@ class Kitten(discord.Client):
 
     # ------------------------------------------------------------- messages
 
+    async def look(self, batch: list[discord.Message]) -> tuple[list[tuple[str, bytes]], int]:
+        """The pictures in a burst of messages: (media type, bytes) she can see, and how many she can't."""
+        found = [a for m in batch for a in pictures_in(m)]
+        if not self.cfg.see_pictures:
+            return [], len(found)
+        seen: list[tuple[str, bytes]] = []
+        for a in found[:render.MAX_PICTURES]:
+            smaller = render.picture_url(a.proxy_url, a.width, a.height)
+            try:
+                data = await (self.http.get_from_cdn(smaller) if smaller else a.read())
+            except (discord.HTTPException, aiohttp.ClientError, asyncio.TimeoutError) as err:
+                logger.warning("couldn't fetch picture %s: %s", a.filename, err)
+                continue
+            kind = render.picture_type(data)
+            if kind and len(data) <= render.PICTURE_BYTES:
+                seen.append((kind, data))
+        return seen, len(found) - len(seen)
+
     async def on_message(self, msg: discord.Message) -> None:
-        if msg.author.bot or not msg.content.strip():
+        if msg.author.bot or not (msg.content.strip() or pictures_in(msg)):
             return
         dm = isinstance(msg.channel, discord.DMChannel)
         mentioned = self.user in msg.mentions or (
@@ -154,7 +173,10 @@ class Kitten(discord.Client):
         first = batch[-1]
         channel, author = first.channel, first.author
         server = not isinstance(channel, discord.DMChannel)
-        text = "\n".join(_clean(m, self.user) for m in batch)
+        text = "\n".join(w for w in (_clean(m, self.user) for m in batch) if w)
+        pictures, unseen = await self.look(batch)
+        if unseen:
+            text = f"{text} {render.picture_mark(unseen, seen=False)}".strip()
         person = self.heart.meet(author.id, getattr(author, "display_name", author.name))
         if not server:
             self.heart.memory.set(author.id, dm_channel=channel.id)
@@ -163,7 +185,8 @@ class Kitten(discord.Client):
             async with channel.typing():
                 reply = await self.heart.say_once(person, channel.id, text, server=server,
                                                   medium=render.NOTE if as_note else render.TEXT,
-                                                  activity=self.activity_of(author.id))
+                                                  activity=self.activity_of(author.id),
+                                                  pictures=pictures)
         except BrainError as err:
             logger.error("brain: %s", err)
             await channel.send("*(mrrp... my brain lagged, try again in a sec)*")
@@ -197,6 +220,12 @@ class Kitten(discord.Client):
             logger.info("%s started playing %s", after.display_name, now)
             from .nudges import maybe_nudge
             await maybe_nudge(self, after.id, activity=now)
+
+
+def pictures_in(msg) -> list:
+    """Attachments she could look at (Discord sends them in DMs and mentions without Message Content)."""
+    return [a for a in msg.attachments
+            if (a.content_type or "").split(";")[0].strip() in render.PICTURE_TYPES]
 
 
 def _clean(msg: discord.Message, me) -> str:

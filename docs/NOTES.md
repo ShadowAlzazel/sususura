@@ -107,6 +107,15 @@
   `PRESENCE=true`.
 - Debounce of 1.4 s: people send "hi" / "wait" / "u there" as three messages. Answering each
   one feels like a bot.
+- **Pictures.** Attachments arrive in DMs and mentions without Message Content too. A burst's
+  pictures (png, jpeg, gif, webp; at most 4) go to the brain as image parts with that turn only;
+  memory and the JSONL journal keep `[sent a picture]`, never the bytes, so old pictures aren't
+  resent and `/forget` has nothing extra to find. One bigger than 1568 px is fetched through
+  Discord's media proxy at that size (`?width=&height=`): Claude scales bigger ones down anyway,
+  and a 4K PNG screenshot is past its 5 MB limit. The type is read from the bytes, since the
+  proxy can hand back another format. A brain that refuses images (a text-only local model)
+  gets the words plus `[sent a picture you can't see]` on a second try
+  (`a_brain_that_cant_see_still_gets_the_words`); `see_pictures = false` skips the download.
 
 ## voice/call.py
 

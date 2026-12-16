@@ -8,7 +8,7 @@ import time
 from typing import AsyncIterator
 
 from . import render
-from .brain import Brain
+from .brain import Brain, BrainError
 from .config import Tuning
 from .dress import Wardrobe
 from .games import Table
@@ -37,8 +37,10 @@ class Heart:
         return self.wardrobe.get(person.dress)
 
     async def reply(self, person: Person, place: int, text: str, *, server: bool = False,
-                    medium: str = render.TEXT, activity: str | None = None) -> AsyncIterator[str]:
-        """Stream her answer. Records both sides once the answer is whole."""
+                    medium: str = render.TEXT, activity: str | None = None,
+                    pictures: list[tuple[str, bytes]] = ()) -> AsyncIterator[str]:
+        """Stream her answer. Records both sides once the answer is whole.
+        pictures are (media type, bytes); memory keeps only a mark, never the picture."""
         dress = self.dress_for(person)
         game = self.games.get(place)
         on_mind = [] if server else [(r["kind"], r["text"]) for r in self.memory.on_mind(person.user_id)]
@@ -48,17 +50,31 @@ class Heart:
                             place="server" if server else "dm", medium=medium, activity=activity,
                             scene=game.scene(dress) if game else None, on_mind=on_mind)
         said = render.heard(person.name, text, server=server)
+        pictures = list(pictures)
+        kept = f"{said} {render.picture_mark(len(pictures))}".strip() if pictures else said
         messages = [{"role": "system", "content": sys},
                     *render.history(self.memory.recent(place, tune.history_turns)),
-                    {"role": "user", "content": said}]
-        self.memory.say(place, person.user_id, "user", said, medium)
+                    {"role": "user", "content": render.with_pictures(said, pictures) if pictures else said}]
+        self.memory.say(place, person.user_id, "user", kept, medium)
         whole, meta, t0 = "", {}, time.monotonic()
         try:
             limit = tune.spoken_max_tokens if medium in render.SPOKEN else tune.reply_max_tokens
-            async for piece in self.brain.stream(messages, temperature=tune.temperature,
-                                                 max_tokens=limit, meta=meta):
-                whole += piece
-                yield piece
+            try:
+                async for piece in self.brain.stream(messages, temperature=tune.temperature,
+                                                     max_tokens=limit, meta=meta):
+                    whole += piece
+                    yield piece
+            except BrainError as err:
+                if not pictures or whole:
+                    raise
+                # a brain that can't read pictures still gets the words
+                logger.warning("brain refused the picture(s), answering without them: %s", err)
+                blind = f"{said} {render.picture_mark(len(pictures), seen=False)}".strip()
+                messages[-1] = {"role": "user", "content": blind}
+                async for piece in self.brain.stream(messages, temperature=tune.temperature,
+                                                     max_tokens=limit, meta=meta):
+                    whole += piece
+                    yield piece
         finally:
             if whole.strip():
                 self.memory.say(place, person.user_id, "assistant", whole.strip(), medium,
