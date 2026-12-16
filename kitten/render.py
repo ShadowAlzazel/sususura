@@ -43,6 +43,8 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
            "spoken sentences, nothing that only works as text." if medium == NOTE else ""),
         f"It's {local:%A} around {local.hour % 12 or 12} {local:%p} for them.",
     ]
+    if medium == TEXT:
+        parts.append(REACT_HOW)
     if activity:
         parts.append(f"Discord shows they're currently playing: {activity}.")
     if notes:
@@ -56,6 +58,22 @@ def system(dress: Dress, person: Person, notes: list[str], *, place: str, medium
         parts += ["## Game", scene]
     parts += ["## Boundaries (these win)", dress.boundaries]
     return "\n".join(p for p in parts if p)
+
+
+# --------------------------------------------------------------- reactions
+
+REACT_HOW = ("You can react to their last message with one emoji, like people do on Discord: start "
+             "your reply with [react: 😂] (any emoji). After it write your reply, or nothing if the "
+             "reaction says it all. Do it sometimes, not every time.")
+_REACT = re.compile(r"^\s*\[react:\s*([^\]\s]{1,40})\s*\]\s*", re.I)
+
+
+def reaction(reply: str) -> tuple[str | None, str]:
+    """[react: 😂] at the start of her reply -> (the emoji, the rest of the reply)."""
+    m = _REACT.match(reply or "")
+    if not m:
+        return None, reply
+    return m[1], reply[m.end():].strip()
 
 
 # ---------------------------------------------------------------- pictures
@@ -230,7 +248,7 @@ def texts(reply: str, max_msgs: int = 4) -> list[str]:
 
 def speakable(text: str) -> str:
     """What the TTS should actually say."""
-    t = _CUSTOM_EMOJI.sub("", text)
+    t = _CUSTOM_EMOJI.sub("", reaction(text)[1])
     t = _BOLD.sub(lambda m: m.group(1) or m.group(2), t)
     t = _ACTION.sub("", t)
     t = _EMOJI.sub("", t)

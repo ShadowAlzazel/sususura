@@ -37,6 +37,7 @@ class Kitten(discord.Client):
         self._timers: dict[int, asyncio.Task] = {}
         self._locks: dict[int, asyncio.Lock] = {}
         self._strangers: dict[int, float] = {}
+        self._last_in: dict[int, int] = {}         # channel -> newest message id seen there
         self.watch = Watch()
         from .commands import build_tree
         from .doctor import commit
@@ -92,7 +93,8 @@ class Kitten(discord.Client):
                 return a.name
         return None
 
-    async def send_texts(self, channel, reply: str, *, view: discord.ui.View | None = None) -> None:
+    async def send_texts(self, channel, reply: str, *, view: discord.ui.View | None = None,
+                         reply_to: discord.Message | None = None) -> None:
         msgs = render.texts(reply, self.cfg.tuning.texts_per_reply)
         for i, m in enumerate(msgs):
             if i:
@@ -100,6 +102,7 @@ class Kitten(discord.Client):
                     await asyncio.sleep(render.typing_delay(m))
             last = i == len(msgs) - 1
             await channel.send(m, view=view if last and view else discord.utils.MISSING,
+                               reference=reply_to if i == 0 and reply_to else discord.utils.MISSING,
                                allowed_mentions=discord.AllowedMentions.none())
 
     async def send_note(self, channel, person, text: str) -> bool:
@@ -141,6 +144,7 @@ class Kitten(discord.Client):
         return seen, len(found) - len(seen)
 
     async def on_message(self, msg: discord.Message) -> None:
+        self._last_in[msg.channel.id] = msg.id      # discord.py doesn't track this for DMs
         if msg.author.bot or not (msg.content.strip() or pictures_in(msg)):
             return
         dm = isinstance(msg.channel, discord.DMChannel)
@@ -191,8 +195,17 @@ class Kitten(discord.Client):
             logger.error("brain: %s", err)
             await channel.send("*(mrrp... my brain lagged, try again in a sec)*")
             return
+        emoji, reply = render.reaction(reply)
+        if emoji:
+            try:
+                await first.add_reaction(emoji)
+            except discord.HTTPException as err:          # not an emoji Discord knows
+                logger.info("couldn't react %s: %s", emoji, err)
+                reply = reply or emoji
+        # something landed after their last message (her earlier answer, someone else): point at theirs
+        reply_to = first if self._last_in.get(channel.id, first.id) != first.id else None
         if reply and not (as_note and await self.send_note(channel, person, reply)):
-            await self.send_texts(channel, reply)
+            await self.send_texts(channel, reply, reply_to=reply_to)
 
     async def _stranger(self, msg: discord.Message, dm: bool) -> None:
         last = self._strangers.get(msg.author.id, 0)

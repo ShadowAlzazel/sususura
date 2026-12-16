@@ -18,12 +18,11 @@ anime-rig is an experiment, not a plan.
 - [ ] 👂 Watch for the gateway stall from the first call (the watchdog logs a stack).
 - [ ] 🖥 Turn on the Presence + Server Members intents so `PRESENCE=true` (game glances) runs live.
 - [ ] 👂 Send her a picture in DMs, and a 4K screenshot: she answers about what's in it.
+- [ ] 👂 She sometimes only reacts with an emoji; a message she answers late gets a Discord reply.
 - [ ] 🖥 Trim her Discord role from Administrator to the invite permissions (`53562448`).
 
 ## Phase 1: a friend in DMs
 
-- [ ] ☁ **Reacts and replies like a person.** Emoji reactions instead of a reply when that fits,
-      and replying to the exact message when answering an older one in a burst.
 - [ ] ☁ **Follows up on your life.** Notes get an optional date ("exam friday"); the day after,
       she may ask how it went. Rides the nudge rules (opt-in, quiet hours, cap, gap).
 - [ ] ☁ **A mood that lasts the day.** Sleepy late, hyper after a win, sulky after losing at rps.

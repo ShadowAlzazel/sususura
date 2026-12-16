@@ -1059,6 +1059,73 @@ def pictures_are_picked_typed_by_their_bytes_and_shrunk_through_the_proxy():
 
 
 @check
+def she_can_answer_with_just_a_reaction_and_replies_to_a_message_she_answers_late():
+    import discord
+    from kitten.bot import Kitten
+    from kitten.voice.ear import Ear
+
+    assert render.reaction("[react: 😂]") == ("😂", "")
+    assert render.reaction("[React:<:cat:12>] omg same") == ("<:cat:12>", "omg same")
+    assert render.reaction("i said [react: x] lol") == (None, "i said [react: x] lol")
+    assert render.speakable("[react: 😂] haha") == "haha"
+    p = heart().meet(1, "sam")
+    d = heart().dress_for(p)
+    assert render.REACT_HOW in render.system(d, p, [], place="dm", medium=render.TEXT)
+    assert render.REACT_HOW not in render.system(d, p, [], place="dm", medium=render.VOICE)
+
+    class Typing:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+
+    class DM(discord.DMChannel):           # isinstance checks in the bot
+        def __init__(self):
+            self.id, self.sent = 55, []
+        def typing(self):
+            return Typing()
+        async def send(self, text, **kw):
+            self.sent.append((text, kw.get("reference") or None))
+
+    class Author:
+        id, bot, name, display_name = 1, False, "sam", "sam"
+
+    class Msg:
+        def __init__(self, mid, text, channel):
+            self.id, self.content, self.channel, self.author = mid, text, channel, Author()
+            self.attachments, self.mentions, self.reference, self.reactions = [], [], None, []
+        async def add_reaction(self, emoji):
+            if emoji == "notanemoji":
+                raise discord.HTTPException(type("R", (), {"status": 400, "reason": "x"})(), "Unknown Emoji")
+            self.reactions.append(emoji)
+
+    async def go():
+        cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2)
+        bot = Kitten(cfg, heart("[react: 😂]", "[react: 🐱] cute\nso cute", "ok ok", "[react: notanemoji]"),
+                     Voices(cfg, {}, {}), Ear("http://e/v1", "m"))
+        bot._connection.user = type("Me", (), {"id": 99, "mentioned_in": lambda *a: False})()
+        dm = DM()
+        m1 = Msg(1, "lmao", dm)
+        bot._last_in[dm.id] = 1
+        await bot._answer([m1])
+        assert m1.reactions == ["😂"] and dm.sent == [], (m1.reactions, dm.sent)
+        m2 = Msg(2, "look at my cat", dm)
+        bot._last_in[dm.id] = 2
+        await bot._answer([m2])
+        assert m2.reactions == ["🐱"] and dm.sent == [("cute", None), ("so cute", None)], dm.sent
+        m3 = Msg(3, "wait", dm)
+        bot._last_in[dm.id] = 4                 # her answer to something else landed after it
+        await bot._answer([m3])
+        assert dm.sent[-1] == ("ok ok", m3), "a late answer points at the message it answers"
+        m5 = Msg(5, "hm", dm)
+        bot._last_in[dm.id] = 5
+        await bot._answer([m5])
+        assert dm.sent[-1] == ("notanemoji", None), "a reaction Discord refuses is said instead"
+        await bot.close()
+    asyncio.run(go())
+
+
+@check
 def check_flags_a_whisper_model_speaches_never_downloaded():
     from kitten.voice.ear import model_problem
 

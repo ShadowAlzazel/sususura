@@ -116,6 +116,14 @@
   proxy can hand back another format. A brain that refuses images (a text-only local model)
   gets the words plus `[sent a picture you can't see]` on a second try
   (`a_brain_that_cant_see_still_gets_the_words`); `see_pictures = false` skips the download.
+- **Reactions.** In texts (not calls or voice notes) her prompt says she may start with
+  `[react: 😂]`; the bot puts that emoji on their last message and sends the rest, or nothing.
+  The tag stays in her stored turn so history shows she reacted. An emoji Discord refuses is
+  sent as text instead. Caught by `she_can_answer_with_just_a_reaction_and_replies_to_a_message_she_answers_late`.
+- **Replying to the right message.** If anything landed after their last message by the time she
+  answers (her answer to their previous burst, or someone else in a server), her first message
+  is a Discord reply to theirs. discord.py doesn't keep `last_message_id` for DMs, so
+  `on_message` records the newest id per channel itself, her own messages included.
 
 ## voice/call.py
 

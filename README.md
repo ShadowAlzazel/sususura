@@ -19,6 +19,7 @@ Built from pieces of my other projects:
 
 - **Texts.** DM her or @mention her. She waits about 1.4 s so a burst of messages is answered
   together, then replies in short separate messages with a typing delay, like a person.
+  Sometimes she just reacts with an emoji, and when she answers something older she replies to it.
 - **Sees pictures.** Send her a screenshot or a meme in DMs (or with an @mention) and she
   looks at it. She remembers that you sent one, not the picture itself (`see_pictures` in CONFIG.toml).
 - **Calls.** `/call`, or the 📞 button she sometimes sends. **Discord bots can't ring a DM call**
