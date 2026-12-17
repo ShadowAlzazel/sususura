@@ -19,6 +19,9 @@ Built from pieces of my other projects:
 
 - **Texts.** DM her or @mention her. She waits about 1.4 s so a burst of messages is answered
   together, then replies in short separate messages with a typing delay, like a person.
+  Sometimes she just reacts with an emoji, and when she answers something older she replies to it.
+- **Sees pictures.** Send her a screenshot or a meme in DMs (or with an @mention) and she
+  looks at it. She remembers that you sent one, not the picture itself (`see_pictures` in CONFIG.toml).
 - **Calls.** `/call`, or the 📞 button she sometimes sends. **Discord bots can't ring a DM call**
   (the API has none), so she opens a private voice room in her home server, joins it, and sends
   you the link. If you're already in voice there, she pulls you in. She hangs up 60 s after you
@@ -32,14 +35,19 @@ Built from pieces of my other projects:
   about it. Every 30-60 s she also looks at who's still playing, and after half an hour she
   may say something ("still on Minecraft? I want to watch you play more"). Same opt-in, quiet
   hours and daily cap as every nudge, at most one game comment per 2 h, never mid-chat or on a call.
+- **Has moods.** One for the day (cozy, hyper, sleepy, dreamy) that colours how she talks. Losing
+  at rock-paper-scissors makes her sulky for a while, and a day with nobody around makes her lonely.
 - **Has a life while you're away.** When nobody's talking to her she sometimes thinks about
   someone, writes them a tiny story, or plans something to bring up next time (at most every
   20 min, 24 a day). It stays in her journal and colours her next DM; a story may become a nudge.
   `/forget` erases it. The doctor page shows what's on her mind.
 - **Starts conversations.** Only if you opt in with `/settings nudges:true`. She respects
   quiet hours, a daily cap (3), and a gap (6 h), and won't nudge someone she just talked to.
-- **Remembers.** Every 8 turns she writes down new facts about you. Notes fade after 60 days
-  unless they come up again. `/notes` shows them, and `/forget` deletes everything about you.
+- **Remembers.** Three kinds of things: facts about you (every 8 messages she writes down new
+  ones), what happened (a line about each talk once it's over, and dated plans like "exam
+  friday"), and what you showed her (a line per picture). Each fades on its own clock (60, 30 and
+  14 days) unless it comes up again. The day after a dated plan she may ask how it went, if
+  you've opted into nudges. `/notes` shows all of it, and `/forget` deletes everything about you.
 - **Doctor page.** While she runs, <http://127.0.0.1:8765> shows what's really up (each
   service probed live), her voices, everyone's settings and paths. Read-only, this computer only.
 - **Voices per person.** `/voice backend:kokoro voice_id:af_sky`. Each friend picks theirs.
@@ -87,6 +95,7 @@ kitten/
   dress.py      versioned persona files
   games.py      pretend-play scenes + rock-paper-scissors
   nudges.py     turns she starts herself, and the rules that hold her back
+  mood.py       her mood for the day, and what bends it
   bot.py        the Discord surface: DMs, mentions, presence
   doctor.py     read-only status page on 127.0.0.1:8765 (+ doctor.html)
   commands.py   slash commands and buttons

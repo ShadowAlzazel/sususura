@@ -22,6 +22,7 @@ from kitten.dress import Wardrobe                            # noqa: E402
 from kitten.games import Game, Table, rps_round              # noqa: E402
 from kitten.heart import Heart                               # noqa: E402
 from kitten.memory import Memory                             # noqa: E402
+from kitten.mood import Mood                                 # noqa: E402
 from kitten.idle import Watch, may_glance, may_muse, pick_muse  # noqa: E402
 from kitten.nudges import may_nudge                          # noqa: E402
 from kitten.voice import sink as sinkmod                     # noqa: E402
@@ -234,7 +235,11 @@ def forget_removes_every_trace_of_a_person():
     m.note(5, "likes ramen")
     m.nudged(5)
     m.jot(5, "story", "a tiny story about kit")
+    m.note(5, "a ramen photo", kind="saw")
+    m.note(5, "big exam", kind="episode", due="2026-12-18")
+    m.keep("wrapped:5", "3")
     m.forget(5)
+    assert m.state("wrapped:5") is None
     for t in ("people", "turns", "notes", "nudge_log", "journal"):
         assert m.db.execute(f"SELECT count(*) FROM {t} WHERE user_id=5").fetchone()[0] == 0, t
 
@@ -962,6 +967,269 @@ def a_failed_voice_note_falls_back_to_text_and_a_good_one_posts_a_voice_message(
         await bot.close()
     asyncio.run(go())
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+
+
+@check
+def a_picture_reaches_the_brain_but_memory_keeps_only_a_mark():
+    async def go():
+        h = heart("omg ur base is so cute", "- a minecraft base with a moat", "the one with the moat?")
+        p = h.meet(1, "sam")
+        await h.say_once(p, 10, "look at my base", pictures=[("image/png", PNG)])
+        parts = h.brain.asked[0][-1]["content"]
+        assert parts[0] == {"type": "text", "text": "look at my base"}, parts
+        assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,iVBORw0KGgo"), parts[1]
+        kept = h.memory.recent(10)[0]["text"]
+        assert kept == "look at my base [sent a picture]", kept
+        await asyncio.gather(*h._noting)
+        assert [r["text"] for r in h.memory.lately(1)] == ["a minecraft base with a moat"], "she remembers what she saw"
+        await h.say_once(p, 10, "which one did u like")
+        last = h.brain.asked[-1]
+        assert all(isinstance(m["content"], str) for m in last[1:]), "old pictures aren't resent"
+        assert "they showed you: a minecraft base with a moat" in last[0]["content"]
+        await h.say_once(p, 11, "", pictures=[("image/png", PNG)] * 2)
+        assert h.brain.asked[-1][-1]["content"][0]["text"] == "[sent 2 pictures]"
+    asyncio.run(go())
+
+
+@check
+def claude_gets_pictures_as_base64_image_blocks():
+    _, msgs = for_claude([{"role": "user", "content": render.with_pictures("hi", [("image/png", PNG)])}])
+    text, image = msgs[0]["content"]
+    assert text == {"type": "text", "text": "hi"}
+    assert image["type"] == "image" and image["source"]["media_type"] == "image/png", image
+    import base64
+    assert base64.b64decode(image["source"]["data"]) == PNG
+
+
+@check
+def a_brain_that_cant_see_still_gets_the_words():
+    from kitten.brain import BrainError
+
+    class Blind(ScriptedBrain):
+        async def stream(self, messages, **kw):
+            if not isinstance(messages[-1]["content"], str):
+                self.asked.append(messages)
+                raise BrainError("400: this model does not support images")
+            async for piece in super().stream(messages, **kw):
+                yield piece
+
+    async def go():
+        h = Heart(Blind("cant see it but i bet its cute"), Memory(":memory:"), Wardrobe(ROOT / "dress"))
+        p = h.meet(1, "sam")
+        assert await h.say_once(p, 10, "look", pictures=[("image/png", PNG)]) == "cant see it but i bet its cute"
+        assert h.brain.asked[-1][-1]["content"] == "look [sent a picture you can't see]"
+    asyncio.run(go())
+
+
+@check
+def pictures_are_picked_typed_by_their_bytes_and_shrunk_through_the_proxy():
+    from kitten.bot import Kitten, pictures_in
+    from kitten.voice.ear import Ear
+
+    class Att:
+        def __init__(self, kind, data=PNG, w=800, h=600, name="a.png"):
+            self.content_type, self.data, self.width, self.height, self.filename = kind, data, w, h, name
+            self.proxy_url = "https://media.discordapp.net/attachments/1/2/a.png?ex=1&hm=2"
+        async def read(self):
+            return self.data
+
+    class Msg:
+        def __init__(self, *atts):
+            self.attachments = list(atts)
+
+    assert [a.content_type for a in pictures_in(Msg(Att("image/png"), Att("application/pdf"),
+                                                    Att("image/jpeg; charset=x")))] == ["image/png", "image/jpeg; charset=x"]
+    assert render.picture_url("https://m/x.png", 800, 600) is None, "small enough as it is"
+    assert render.picture_url("https://m/x.png?ex=1", 3840, 2160) == "https://m/x.png?ex=1&width=1568&height=882"
+    assert render.picture_type(b"\xff\xd8\xff\xe0rest") == "image/jpeg"
+    assert render.picture_type(b"RIFF\0\0\0\0WEBPVP8 ") == "image/webp"
+    assert render.picture_type(b"<html>") is None
+
+    async def go():
+        cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2)
+        bot = Kitten(cfg, heart(), Voices(cfg, {}, {}), Ear("http://e/v1", "m"))
+        fetched = []
+        async def cdn(url):
+            fetched.append(url)
+            return b"\xff\xd8\xff" + b"\0" * 32       # the proxy may hand back another type
+        bot.http.get_from_cdn = cdn
+        big = Att("image/png", w=4000, h=3000)
+        seen, unseen = await bot.look([Msg(Att("image/png"), big, Att("image/png", data=b"<html>"))])
+        assert [k for k, _ in seen] == ["image/png", "image/jpeg"] and unseen == 1, (seen, unseen)
+        assert fetched and "width=1568&height=1176" in fetched[0], fetched
+        seen, unseen = await bot.look([Msg(*[Att("image/png")] * 6)])
+        assert len(seen) == render.MAX_PICTURES and unseen == 2
+        bot.cfg.see_pictures = False
+        assert await bot.look([Msg(Att("image/png"))]) == ([], 1)
+        await bot.close()
+    asyncio.run(go())
+    assert "SEE_PICTURES" in documented_settings()
+
+
+@check
+def she_can_answer_with_just_a_reaction_and_replies_to_a_message_she_answers_late():
+    import discord
+    from kitten.bot import Kitten
+    from kitten.voice.ear import Ear
+
+    assert render.reaction("[react: 😂]") == ("😂", "")
+    assert render.reaction("[React:<:cat:12>] omg same") == ("<:cat:12>", "omg same")
+    assert render.reaction("i said [react: x] lol") == (None, "i said [react: x] lol")
+    assert render.speakable("[react: 😂] haha") == "haha"
+    p = heart().meet(1, "sam")
+    d = heart().dress_for(p)
+    assert render.REACT_HOW in render.system(d, p, [], place="dm", medium=render.TEXT)
+    assert render.REACT_HOW not in render.system(d, p, [], place="dm", medium=render.VOICE)
+
+    class Typing:
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+
+    class DM(discord.DMChannel):           # isinstance checks in the bot
+        def __init__(self):
+            self.id, self.sent = 55, []
+        def typing(self):
+            return Typing()
+        async def send(self, text, **kw):
+            self.sent.append((text, kw.get("reference") or None))
+
+    class Author:
+        id, bot, name, display_name = 1, False, "sam", "sam"
+
+    class Msg:
+        def __init__(self, mid, text, channel):
+            self.id, self.content, self.channel, self.author = mid, text, channel, Author()
+            self.attachments, self.mentions, self.reference, self.reactions = [], [], None, []
+        async def add_reaction(self, emoji):
+            if emoji == "notanemoji":
+                raise discord.HTTPException(type("R", (), {"status": 400, "reason": "x"})(), "Unknown Emoji")
+            self.reactions.append(emoji)
+
+    async def go():
+        cfg = Config(token="x", owner_id=1, brain_model="m", home_guild_id=2)
+        bot = Kitten(cfg, heart("[react: 😂]", "[react: 🐱] cute\nso cute", "ok ok", "[react: notanemoji]"),
+                     Voices(cfg, {}, {}), Ear("http://e/v1", "m"))
+        bot._connection.user = type("Me", (), {"id": 99, "mentioned_in": lambda *a: False})()
+        dm = DM()
+        m1 = Msg(1, "lmao", dm)
+        bot._last_in[dm.id] = 1
+        await bot._answer([m1])
+        assert m1.reactions == ["😂"] and dm.sent == [], (m1.reactions, dm.sent)
+        m2 = Msg(2, "look at my cat", dm)
+        bot._last_in[dm.id] = 2
+        await bot._answer([m2])
+        assert m2.reactions == ["🐱"] and dm.sent == [("cute", None), ("so cute", None)], dm.sent
+        m3 = Msg(3, "wait", dm)
+        bot._last_in[dm.id] = 4                 # her answer to something else landed after it
+        await bot._answer([m3])
+        assert dm.sent[-1] == ("ok ok", m3), "a late answer points at the message it answers"
+        m5 = Msg(5, "hm", dm)
+        bot._last_in[dm.id] = 5
+        await bot._answer([m5])
+        assert dm.sent[-1] == ("notanemoji", None), "a reaction Discord refuses is said instead"
+        await bot.close()
+    asyncio.run(go())
+
+
+@check
+def her_mood_holds_for_the_day_bends_after_a_game_and_reaches_her_prompt_before_the_boundaries():
+    import random
+    m = Memory(":memory:")
+    morning = time.mktime((2026, 12, 16, 9, 0, 0, 0, 0, -1))
+    mood = Mood(m, random.Random(3))
+    day = mood.today(morning)
+    assert day in ("cozy", "hyper", "sleepy", "dreamy")
+    assert all(Mood(m, random.Random(s)).today(morning + 3600 * 8) == day for s in range(20)), \
+        "picked once a day, kept across restarts"
+    assert mood.now(now=morning) == (day, "")
+    mood.after_rps("win", now=morning)                     # they won, so she lost
+    assert mood.now(now=morning + 60) == ("sulky", "lost_rps")
+    assert mood.now(now=morning + 4 * 3600)[0] == day, "a game only colours a few hours"
+    p = m.person(1, "sam")
+    m.set(1, last_seen=morning - 2 * 86_400)
+    assert mood.now([m.person(1)], now=morning + 5 * 3600) == ("lonely", "alone")
+
+    async def go():
+        h = heart("hmph", "[react: 😤] ok")
+        p = h.meet(1, "sam")
+        h.mood.feel("smug", "won_rps")
+        await h.say_once(p, 10, "gg")
+        sys = h.brain.asked[0][0]["content"]
+        assert render.MOOD_WHY["won_rps"] in sys and sys.index("## Your mood") < sys.index("## Boundaries")
+        assert sys.rstrip().endswith(h.dress_for(p).boundaries)
+        assert await h.opener(p) == "ok", "a message she starts never carries a reaction tag"
+        assert render.REACT_HOW not in h.brain.asked[1][0]["content"]
+    asyncio.run(go())
+
+
+@check
+def an_old_notes_table_gains_kinds_and_keeps_its_facts():
+    import sqlite3
+    import tempfile
+    path = Path(tempfile.mkdtemp(prefix="kitten-db-")) / "kitten.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,"
+                " text TEXT NOT NULL, at REAL NOT NULL, hits INTEGER NOT NULL DEFAULT 0)")
+    old.execute("INSERT INTO notes(user_id, text, at) VALUES (7, 'has a cat named Bean', ?)", (time.time(),))
+    old.commit()
+    old.close()
+    m = Memory(path)
+    assert m.notes(7) == ["has a cat named Bean"]
+    assert m.note(7, "a photo of Bean", kind="saw") and m.remembered(7)["saw"][0]["text"] == "a photo of Bean"
+    assert not m.note(7, "has a cat named Bean"), "reinforced, not doubled"
+
+
+@check
+def a_talk_that_ends_becomes_a_diary_line_and_a_dated_plan_gets_asked_about_the_day_after():
+    from kitten.idle import follow_up, talk_over
+    now = time.time()
+    friday = render.local_day(type("P", (), {"tz_offset": 0})(), now + 2 * 86_400)
+    h = heart("good luck!!", "u got this", "byeee", f"- likes ramen\n- [{friday}] math exam",
+              "they were nervous about a math exam on friday; you cheered them on",
+              "sooo how did the math exam go??")
+    p = h.meet(1, "sam")
+    h.memory.set(1, nudges=1, quiet_from=0, quiet_to=0)
+
+    async def go():
+        await h.say_once(p, 10, "i have a math exam friday")
+        await h.say_once(p, 10, "so nervous")
+        await h.say_once(p, 10, "ok bye")
+        assert not talk_over(h.memory.person(1), h.memory, on_call=False, now=now), "still talking"
+        later = now + 3 * 3600
+        assert talk_over(h.memory.person(1), h.memory, on_call=False, now=later)
+        assert not talk_over(h.memory.person(1), h.memory, on_call=True, now=later), "never mid-call"
+        line = await h.wrap_up(h.memory.person(1))
+        assert line and "math exam" in line, line
+        assert not talk_over(h.memory.person(1), h.memory, on_call=False, now=later), "written up once"
+        kinds = {k: [r["text"] for r in rows] for k, rows in h.memory.remembered(1).items()}
+        assert kinds["fact"] == ["likes ramen"] and "math exam" in kinds["episode"], kinds
+        sys = render.system(h.dress_for(p), h.memory.person(1), [], place="dm", medium=render.TEXT,
+                            coming=h.memory.coming_up(1, render.local_day(p, now)), now=now)
+        assert "## Coming up for sam" in sys and ": math exam" in sys
+
+        cfg = Config()
+        person = h.memory.person(1)
+        assert follow_up(cfg, person, h.memory, now=now + 86_400) is None, "not before it happens"
+        assert follow_up(cfg, person, h.memory, now=now + 2 * 86_400) is None, "not on the day itself"
+        due = follow_up(cfg, person, h.memory, now=now + 3 * 86_400)
+        assert due and due["text"] == "math exam", due
+        h.memory.set(1, nudges=0)
+        assert follow_up(cfg, h.memory.person(1), h.memory, now=now + 3 * 86_400) is None, "nudge rules hold"
+        h.memory.set(1, nudges=1)
+        assert follow_up(cfg, h.memory.person(1), h.memory, now=now + 9 * 86_400) is None, "too late to ask"
+        text = await h.opener(h.memory.person(1), follow_up=due)
+        assert text == "sooo how did the math exam go??"
+        assert "math exam was on" in h.brain.asked[-1][-1]["content"]
+        h.memory.followed_up(due["id"])
+        assert follow_up(cfg, h.memory.person(1), h.memory, now=now + 3 * 86_400) is None, "asked once"
+        page = render.notes_page(h.memory.remembered(1))
+        assert "**what i know**" in page and "**what happened**" in page and "math exam" in page, page
+    asyncio.run(go())
+
+
 @check
 def check_flags_a_whisper_model_speaches_never_downloaded():
     from kitten.voice.ear import model_problem
@@ -1306,7 +1574,7 @@ def _doctor_bot(**cfg_over):
     m.person(2, "Sam")
     return types.SimpleNamespace(
         cfg=cfg, voices=Voices(cfg, {"kokoro": "af_bella"}, {}), user=None, latency=0.05, commit="abc1234",
-        heart=types.SimpleNamespace(memory=m, wardrobe=Wardrobe(ROOT / "dress")), home=None,
+        heart=types.SimpleNamespace(memory=m, wardrobe=Wardrobe(ROOT / "dress"), mood=Mood(m)), home=None,
         phone=types.SimpleNamespace(call=None), is_ready=lambda: True, watch=Watch())
 
 

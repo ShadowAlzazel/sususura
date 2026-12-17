@@ -11,6 +11,7 @@ anthropic_model = "claude-haiku-5-5"
 brain_url = "http://localhost:11434/v1"   # for brain = "openai" (here: local Ollama)
 brain_model = "qwen3.5:9b"
 brain_timeout = 60
+see_pictures = true                # she looks at pictures you send (Claude can; a text-only model gets "[a picture you can't see]")
 
 [tuning]                           # how much she reads and writes each turn (defaults in brackets)
 # input: what goes into her prompt
@@ -26,6 +27,8 @@ notes_max_tokens = 300             # the note-taking pass [200]
 temperature = 0.9                  # creativity; Claude Haiku 5.5 ignores it [0.9]
 # feel
 note_every = 8                     # their messages between note-taking passes [8]
+lately_in_prompt = 6               # recent talks and pictures she remembers, in her prompt [6]
+wrap_up_after = 3                  # their messages in a talk before it gets a diary line [3]
 texts_per_reply = 4                # most separate Discord messages per reply [4]
 debounce_s = 1.4                   # wait for "wait" / "u there" before answering [1.4]
 voice_note_share = 0.3             # share of DMs as voice notes on "sometimes" [0.3]

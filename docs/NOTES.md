@@ -107,6 +107,23 @@
   `PRESENCE=true`.
 - Debounce of 1.4 s: people send "hi" / "wait" / "u there" as three messages. Answering each
   one feels like a bot.
+- **Pictures.** Attachments arrive in DMs and mentions without Message Content too. A burst's
+  pictures (png, jpeg, gif, webp; at most 4) go to the brain as image parts with that turn only;
+  memory and the JSONL journal keep `[sent a picture]`, never the bytes, so old pictures aren't
+  resent and `/forget` has nothing extra to find. One bigger than 1568 px is fetched through
+  Discord's media proxy at that size (`?width=&height=`): Claude scales bigger ones down anyway,
+  and a 4K PNG screenshot is past its 5 MB limit. The type is read from the bytes, since the
+  proxy can hand back another format. A brain that refuses images (a text-only local model)
+  gets the words plus `[sent a picture you can't see]` on a second try
+  (`a_brain_that_cant_see_still_gets_the_words`); `see_pictures = false` skips the download.
+- **Reactions.** In texts (not calls or voice notes) her prompt says she may start with
+  `[react: 😂]`; the bot puts that emoji on their last message and sends the rest, or nothing.
+  The tag stays in her stored turn so history shows she reacted. An emoji Discord refuses is
+  sent as text instead. Caught by `she_can_answer_with_just_a_reaction_and_replies_to_a_message_she_answers_late`.
+- **Replying to the right message.** If anything landed after their last message by the time she
+  answers (her answer to their previous burst, or someone else in a server), her first message
+  is a Discord reply to theirs. discord.py doesn't keep `last_message_id` for DMs, so
+  `on_message` records the newest id per channel itself, her own messages included.
 
 ## voice/call.py
 
@@ -205,6 +222,46 @@
   follows every nudge rule, and is marked shared so she sends it once
   (`a_thought_colours_her_next_reply_and_a_story_is_sent_once_in_a_nudge`). `/forget` deletes the
   journal about that person too. The doctor page shows the last six entries.
+
+## memory.py: three kinds of memory
+
+- The owner asked for a simple memory model (Phase 1 part 2), no embeddings. One `notes` table,
+  a `kind` column: **fact** (about them, 60 days), **episode** (what happened, 30 days),
+  **saw** (a picture they sent, 14 days). Each kind fades on its own clock, and the same text
+  again reinforces it instead of adding a copy. Old databases gain the columns; their notes
+  become facts (`an_old_notes_table_gains_kinds_and_keeps_its_facts`).
+- Facts come from the note-taking pass as before. That pass now also writes dated plans as
+  `- [YYYY-MM-DD] math exam`, given their local date, and those become episodes with `due`.
+- An episode without a date is a diary line about a talk. A talk is over when they haven't
+  written for 2 h (`idle.talk_over`); the idle loop then calls `heart.wrap_up` once: pending
+  notes first, then one line if they wrote at least `wrap_up_after` (3) messages. The newest
+  wrapped turn id sits in `state` (`wrapped:<id>`), so a talk is written up once and a restart
+  doesn't redo it. Never mid-call, and one brain call per look.
+- What she saw: after a reply with pictures, one more call asks for a line per picture. Only
+  the line is kept.
+- In DMs her prompt gets "## Lately" (the newest `lately_in_prompt` episodes and sightings, with
+  "yesterday", "3 days ago") and "## Coming up" (dated things from today on). Not in servers,
+  where others read along.
+- **Follow-ups.** From the day after a dated thing, for 3 days, she may DM to ask how it went.
+  It's a normal nudge (opt-in, quiet hours, cap, gap) and it's asked once (`asked`). Caught by
+  `a_talk_that_ends_becomes_a_diary_line_and_a_dated_plan_gets_asked_about_the_day_after`.
+- `/notes` lists all three kinds; `/forget` deletes all of them and the wrap-up mark.
+
+## mood.py
+
+- The owner wanted her to have a mood that lasts the day. One mood a day (cozy, hyper, sleepy,
+  dreamy), picked the first time she needs it after local midnight and kept in the `state`
+  table, so a restart doesn't reroll it. Something that happens wins for 3 hours: losing at
+  rock-paper-scissors makes her sulky, winning makes her smug, writing a story makes her dreamy.
+  If nobody has talked to her for a day she's lonely, until someone does.
+- No brain call: it's a word and a reason key. `render.mood_line` turns them into one prompt line
+  under "## Your mood", before the boundaries so those still win, and asks her not to announce it.
+  The doctor page shows it next to her dress. Phase 2 can use the same word to pick a voice clip.
+- It's hers, not per person, so `/forget` has nothing to remove here.
+- Caught by `her_mood_holds_for_the_day_bends_after_a_game_and_reaches_her_prompt_before_the_boundaries`.
+  That check also covers a message she starts (a nudge, a `/play` opener, an rps round): those
+  prompts leave out the reaction line, and a stray `[react: ...]` is stripped, since there's
+  nothing to react to.
 
 ## journal.py
 

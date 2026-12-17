@@ -10,6 +10,8 @@ from .journal import Journal
 
 DAY = 86_400.0
 NOTE_TTL = 60 * DAY          # Seraphim's "user" layer decays at 60d too
+KIND_TTL = {"fact": NOTE_TTL, "episode": 30 * DAY, "saw": 14 * DAY}   # each kind fades on its own clock
+KINDS = tuple(KIND_TTL)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS people (
     user_id      INTEGER PRIMARY KEY,
@@ -42,10 +44,14 @@ CREATE TABLE IF NOT EXISTS notes (
     user_id  INTEGER NOT NULL,
     text     TEXT NOT NULL,
     at       REAL NOT NULL,
-    hits     INTEGER NOT NULL DEFAULT 0
+    hits     INTEGER NOT NULL DEFAULT 0,
+    kind     TEXT NOT NULL DEFAULT 'fact',  -- fact | episode | saw
+    due      TEXT,                          -- episode: their local date it happens (YYYY-MM-DD)
+    asked    INTEGER NOT NULL DEFAULT 0     -- she already followed up on it
 );
 CREATE INDEX IF NOT EXISTS notes_user ON notes(user_id);
 CREATE TABLE IF NOT EXISTS nudge_log (user_id INTEGER, at REAL);
+CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);   -- small things about her
 CREATE TABLE IF NOT EXISTS journal (           -- what she thought, wrote or planned while idle
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id  INTEGER NOT NULL,            -- who it's about
@@ -99,7 +105,12 @@ class Memory:
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(people)")}
         if "voice_notes" not in have:
             self.db.execute("ALTER TABLE people ADD COLUMN voice_notes INTEGER NOT NULL DEFAULT 0")
-            self.db.commit()
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(notes)")}
+        for col, decl in (("kind", "TEXT NOT NULL DEFAULT 'fact'"), ("due", "TEXT"),
+                          ("asked", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in have:
+                self.db.execute(f"ALTER TABLE notes ADD COLUMN {col} {decl}")
+        self.db.commit()
 
     # ---------------------------------------------------------------- people
 
@@ -135,6 +146,7 @@ class Memory:
         """Everything about this person goes. No soft delete."""
         for table in ("turns", "notes", "nudge_log", "journal", "people"):
             self.db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+        self.db.execute("DELETE FROM state WHERE key=?", (f"wrapped:{user_id}",))
         self.db.commit()
         self.jsonl.forget(user_id)
 
@@ -159,37 +171,87 @@ class Memory:
             "SELECT * FROM turns WHERE place=? ORDER BY id DESC LIMIT ?", (place, limit)).fetchall()
         return rows[::-1]
 
+    def turns_after(self, user_id: int, turn_id: int) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT * FROM turns WHERE user_id=? AND id>? ORDER BY id", (user_id, turn_id)).fetchall()
+
     def turns_since(self, user_id: int, since: float) -> list[sqlite3.Row]:
         return self.db.execute(
             "SELECT * FROM turns WHERE user_id=? AND at>? ORDER BY id", (user_id, since)).fetchall()
 
     # ----------------------------------------------------------------- notes
 
-    def note(self, user_id: int, text: str) -> bool:
+    def note(self, user_id: int, text: str, kind: str = "fact", due: str | None = None,
+             at: float | None = None) -> bool:
+        """Remember something. The same text again reinforces it instead. True when it's new."""
         text = text.strip(" -•\t")
-        if len(text) < 4:
+        if len(text) < 4 or kind not in KIND_TTL:
             return False
-        dup = self.db.execute("SELECT id FROM notes WHERE user_id=? AND lower(text)=lower(?)",
-                              (user_id, text)).fetchone()
+        at = at or time.time()
+        dup = self.db.execute("SELECT id FROM notes WHERE user_id=? AND kind=? AND lower(text)=lower(?)",
+                              (user_id, kind, text)).fetchone()
         if dup:
-            self.db.execute("UPDATE notes SET at=?, hits=hits+1 WHERE id=?", (time.time(), dup[0]))
+            self.db.execute("UPDATE notes SET at=?, hits=hits+1 WHERE id=?", (at, dup[0]))
         else:
-            self.db.execute("INSERT INTO notes(user_id,text,at) VALUES (?,?,?)",
-                            (user_id, text, time.time()))
+            self.db.execute("INSERT INTO notes(user_id,text,at,kind,due) VALUES (?,?,?,?,?)",
+                            (user_id, text, at, kind, due))
         self.db.commit()
         return not dup
+
+    def _fade(self, user_id: int, now: float) -> None:
+        for kind, ttl in KIND_TTL.items():
+            self.db.execute("DELETE FROM notes WHERE user_id=? AND kind=? AND at<?", (user_id, kind, now - ttl))
 
     def notes(self, user_id: int, limit: int = 15) -> list[str]:
         return [text for _, text in self.recall(user_id, limit)]
 
     def recall(self, user_id: int, limit: int = 15) -> list[tuple[int, str]]:
-        """(id, text) of notes, freshest and most-reinforced first; past the TTL they're gone."""
-        cutoff = time.time() - NOTE_TTL
-        self.db.execute("DELETE FROM notes WHERE user_id=? AND at<?", (user_id, cutoff))
+        """(id, text) of facts, most-reinforced and freshest first; past their TTL they're gone."""
+        self._fade(user_id, time.time())
         rows = self.db.execute(
-            "SELECT id, text FROM notes WHERE user_id=? ORDER BY hits DESC, at DESC LIMIT ?",
+            "SELECT id, text FROM notes WHERE user_id=? AND kind='fact' ORDER BY hits DESC, at DESC LIMIT ?",
             (user_id, limit)).fetchall()
         return [(r[0], r[1]) for r in rows]
+
+    def lately(self, user_id: int, limit: int = 6, now: float | None = None) -> list[sqlite3.Row]:
+        """Episodes and things she saw, newest first."""
+        self._fade(user_id, now or time.time())
+        return self.db.execute(
+            "SELECT * FROM notes WHERE user_id=? AND kind IN ('episode','saw') ORDER BY at DESC LIMIT ?",
+            (user_id, limit)).fetchall()
+
+    def coming_up(self, user_id: int, today: str, limit: int = 3) -> list[sqlite3.Row]:
+        """Dated episodes from today on, soonest first."""
+        return self.db.execute(
+            "SELECT * FROM notes WHERE user_id=? AND kind='episode' AND due>=? ORDER BY due LIMIT ?",
+            (user_id, today, limit)).fetchall()
+
+    def to_follow_up(self, user_id: int, today: str, since: str) -> sqlite3.Row | None:
+        """A dated episode that's over (before today, on or after since) she hasn't asked about."""
+        return self.db.execute(
+            "SELECT * FROM notes WHERE user_id=? AND kind='episode' AND asked=0 AND due<? AND due>=? "
+            "ORDER BY due DESC LIMIT 1", (user_id, today, since)).fetchone()
+
+    def followed_up(self, note_id: int) -> None:
+        self.db.execute("UPDATE notes SET asked=1 WHERE id=?", (note_id,))
+        self.db.commit()
+
+    def remembered(self, user_id: int, limit: int = 40) -> dict[str, list[sqlite3.Row]]:
+        """Everything she remembers about them, by kind, for /notes."""
+        self._fade(user_id, time.time())
+        return {k: self.db.execute("SELECT * FROM notes WHERE user_id=? AND kind=? ORDER BY at DESC LIMIT ?",
+                                   (user_id, k, limit)).fetchall() for k in KINDS}
+
+    # ----------------------------------------------------------------- state
+
+    def state(self, key: str) -> str | None:
+        row = self.db.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def keep(self, key: str, value: str) -> None:
+        self.db.execute("INSERT INTO state(key, value) VALUES (?,?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        self.db.commit()
 
     # ---------------------------------------------------------------- nudges
 

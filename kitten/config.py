@@ -63,6 +63,8 @@ class Tuning:
     notes_max_tokens: int = 200      # the note-taking pass
     temperature: float = 0.9         # ignored by models that take none (Claude Haiku 5.5)
     note_every: int = 8              # their messages between note-taking passes
+    lately_in_prompt: int = 6        # recent episodes and things she saw, in her prompt
+    wrap_up_after: int = 3           # their messages in a talk before it's worth a diary line
     texts_per_reply: int = 4         # most separate Discord messages one reply is split into
     debounce_s: float = 1.4          # wait this long for "wait" / "u there" before answering
     voice_note_share: float = 0.3    # share of DM replies sent as voice notes on "sometimes"
@@ -98,6 +100,7 @@ class Config:
     brain_key: str = ""
     brain_model: str = ""
     brain_timeout: float = 60.0
+    see_pictures: bool = True              # send pictures from DMs/mentions to the brain
 
     # ear: any OpenAI-compatible /audio/transcriptions (faster-whisper-server, OpenAI, Groq, ...)
     ear_url: str = "http://127.0.0.1:8000/v1"
@@ -157,6 +160,7 @@ class Config:
             brain_key=e("BRAIN_KEY", ""),
             brain_model=e("BRAIN_MODEL", ""),
             brain_timeout=float(e("BRAIN_TIMEOUT", "60")),
+            see_pictures=_bool(e("SEE_PICTURES"), True),
             ear_url=e("EAR_URL", cls.ear_url).rstrip("/"),
             ear_key=e("EAR_KEY", ""),
             ear_model=e("EAR_MODEL", cls.ear_model),

@@ -5,7 +5,10 @@ Reasons and findings live in `docs/NOTES.md`.
 
 Tags: **☁** code and offline checks only (cloud) · **🖥** needs the PC or its GPU ·
 **👂** needs a live listen or look on Discord. Most ☁ items still get one live run before "done".
-**?** = waiting on a vision answer from the owner (see the bottom).
+
+**Vision (owner, 2026-12-16):** Susu is for friends and new friends. Each person runs their own
+Susu, and that's how she scales. Seeing your game (and remembering it) comes before group calls.
+anime-rig is an experiment, not a plan.
 
 ## Phase 0: finish what's open
 
@@ -14,20 +17,20 @@ Tags: **☁** code and offline checks only (cloud) · **🖥** needs the PC or i
 - [ ] 👂 Full call round trip: a `heard <name>: ...` line in `logs/kitten.log` and her answer audible.
 - [ ] 👂 Watch for the gateway stall from the first call (the watchdog logs a stack).
 - [ ] 🖥 Turn on the Presence + Server Members intents so `PRESENCE=true` (game glances) runs live.
+- [ ] 👂 Send her a picture in DMs, and a 4K screenshot: she answers about what's in it.
+- [ ] 👂 She sometimes only reacts with an emoji; a message she answers late gets a Discord reply.
+- [ ] 👂 The doctor page shows her mood; lose an rps round and she sulks for a bit.
+- [ ] 👂 Tell her about something on a day ("exam friday"), wait 2 h: `/notes` shows it under
+      "what happened". With nudges on, she asks about it the day after.
 - [ ] 🖥 Trim her Discord role from Administrator to the invite permissions (`53562448`).
 
-## Phase 1: a friend in DMs
+## Phase 1: a friend in DMs, and a simple memory model
 
-- [ ] ☁ **She sees pictures.** Images and screenshots in DMs go to the brain (Haiku reads images),
-      so "look at my build" or a meme gets a real answer. Never stored, only described in notes.
-- [ ] ☁ **Reacts and replies like a person.** Emoji reactions instead of a reply when that fits,
-      and replying to the exact message when answering an older one in a burst.
-- [ ] ☁ **Follows up on your life.** Notes get an optional date ("exam friday"); the day after,
-      she may ask how it went. Rides the nudge rules (opt-in, quiet hours, cap, gap).
-- [ ] ☁ **A mood that lasts the day.** Sleepy late, hyper after a win, sulky after losing at rps.
-      One small state in the heart, shown on the doctor page, fed into the prompt before boundaries.
-- [ ] ☁ **"Last time we talked..."** A short summary per conversation, so she can bring back a
-      thread from last week without embeddings. Embeddings stay off until notes stop being enough.
+Built: pictures, reactions, replies, moods, three kinds of memory, follow-ups. Live checks are in
+Phase 0. Left:
+
+- [ ] ☁ Embeddings stay off until facts, episodes and sightings stop being enough.
+- [ ] ☁ Let `/notes` delete one memory (a button per line), not only `/forget` for everything.
 
 ## Phase 2: calls that feel like calls
 
@@ -45,7 +48,16 @@ Tags: **☁** code and offline checks only (cloud) · **🖥** needs the PC or i
 - [ ] 🖥 More GPT-SoVITS speakers (JP/KR references for accents). Check each license first.
 - [ ] ☁ Lift the `davey<0.2` pin once discord.py runs DAVE transitions itself.
 
-## Phase 3: play together for real
+## Phase 3: she sees your game
+
+- [ ] 🖥 **She watches.** Opt-in, on the computer running your Susu: while Discord says you're
+      playing, she takes a screenshot now and then, looks at it, and may react ("you're SO low hp").
+      Same rules as game glances (opt-in, quiet hours, caps, never mid-call).
+- [ ] ☁ **She remembers what she saw.** Each look becomes a short "saw" memory (Part 2), so later
+      she can say "that base you built last week". Screenshots aren't kept, only her description.
+- [ ] ☁ Pictures you send her of a game go through the same memory.
+
+## Phase 4: play together for real
 
 - [ ] ☁ **More games:** trivia on a topic you pick, word chain, tic-tac-toe with buttons,
       "finish my story" one line each. Scenes and openers in `render.py`.
@@ -55,7 +67,7 @@ Tags: **☁** code and offline checks only (cloud) · **🖥** needs the PC or i
 - [ ] ☁ **Daily little thing.** A riddle or "pick one" in the morning for people who opted in,
       counted against the nudge cap.
 
-## Phase 4: a face (with anime-rig) ?
+## Phase 5: a face (anime-rig, experimental, later)
 
 - [ ] 🖥 **Susu's rig.** A layered PSD of Susu that passes anime-rig's validator.
       Needs art (Nano Banana / Krita guide in anime-rig's `docs/LAYER-SPLITTING.md`).
@@ -63,22 +75,15 @@ Tags: **☁** code and offline checks only (cloud) · **🖥** needs the PC or i
       with lip sync from the same audio her mouth sends, and the expression from her mood tag.
       Bots can't stream video into Discord, so this is for you, a stream, or the website.
 - [ ] ☁ **Selfies.** Render a rig expression to PNG and send it in DMs now and then.
-- [ ] ☁ **sususura.online** page (`web/`, Vercel or Netlify), with the live rig if Phase 4 lands.
+- [ ] ☁ **sususura.online** page (`web/`, Vercel or Netlify), with the live rig if Phase 5 lands.
       Credit MekaHime if her voices are featured.
 
-## Phase 5: friends and reach ?
+## Phase 6: friends and reach
 
 - [ ] ☁ `/friend add|remove` for the owner, so the allow-list isn't an `.env` edit.
 - [ ] ☁ **A home channel.** She hangs out in one server channel, knows who's who, joins in sometimes.
-- [ ] ☁👂 **Group hangouts in voice.** Several people in one call. Changes "the call sink hears
-      only the callee", so only if the owner says so.
-- [ ] 🖥 More than one call at a time (more home servers).
-
-## Questions for the owner (vision)
-
-1. Is Susu for you and a few friends, or eventually anyone who invites her? (Decides Phase 5,
-   costs, and which voices can ship.)
-2. Is anime-rig meant to become Susu's face? (Phase 4.)
-3. Should she ever hear a group call, not just the person she called?
-4. Was "notices what you're playing" meant to go further, like looking at screenshots you send
-   or watching a stream?
+- [ ] ☁ **Your own Susu in one step.** Since each person runs their own, make setup something a
+      friend can do: a guided `--setup`, and docs/RUNNING.md written for them, not just this PC.
+- [ ] ☁👂 **Group hangouts in voice.** Owner wants it, after research on conversation theory
+      (turn-taking, who she's answering, when to stay quiet). Changes "the call sink hears only the
+      callee", so research and a written plan first.

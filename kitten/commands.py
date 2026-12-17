@@ -66,10 +66,11 @@ class RPSView(discord.ui.View):
             if game is None or game.kind != "rps":
                 game = self.bot.heart.games.start(self.place, Game("rps"))
             mine, result = rps_round(game, throw)
+            self.bot.heart.mood.after_rps(result)
             await interaction.response.defer()
             person = self.bot.heart.meet(interaction.user.id, interaction.user.display_name)
             reply = await self.bot.heart.say_once(
-                person, self.place, render.rps_throw(throw, mine, result))
+                person, self.place, render.rps_throw(throw, mine, result), react=False)
             await interaction.followup.send(f"*{mine}!*\n{reply}", view=RPSView(self.bot, self.place))
         return press
 
@@ -142,7 +143,7 @@ def build_tree(bot) -> app_commands.CommandTree:
             what = title or bot.activity_of(i.user.id) or "a cozy co-op game"
             heart.games.start(place, Game("pretend", title=what))
             opener = render.play_opener("pretend", what)
-        reply = await heart.say_once(person, place, opener,
+        reply = await heart.say_once(person, place, opener, react=False,
                                      server=not isinstance(i.channel, discord.DMChannel))
         await i.followup.send(reply or "ready!")
 
@@ -196,9 +197,7 @@ def build_tree(bot) -> app_commands.CommandTree:
     async def notes(i: discord.Interaction):
         if not await gate(i):
             return
-        got = heart.memory.notes(i.user.id, 40)
-        body = "\n".join(f"• {n}" for n in got) or "nothing yet! tell me stuff :3"
-        await i.response.send_message(body[:1900], ephemeral=True)
+        await i.response.send_message(render.notes_page(heart.memory.remembered(i.user.id)), ephemeral=True)
 
     @tree.command(description="Make her forget everything about you")
     async def forget(i: discord.Interaction):
